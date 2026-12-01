@@ -3,6 +3,7 @@ const state = {
   cart: JSON.parse(localStorage.getItem("gg-cart") || "[]"),
   user: null,
   activeDiet: "",
+  activeCategory: "",
   sort: "",
   query: "",
   avoid: [],
@@ -121,6 +122,7 @@ function updateMenu() {
   const params = new URLSearchParams();
   if (state.query) params.set("q", state.query);
   if (state.activeDiet) params.set("dietary", state.activeDiet);
+  if (state.activeCategory) params.set("category", state.activeCategory);
   if (state.sort) params.set("sort", state.sort);
   if (state.avoid.length) params.set("avoid", state.avoid.join(","));
   api(`/api/menu?${params}`).then(({ items }) => {
@@ -198,29 +200,44 @@ async function loadRecommendations() {
 
 function updateUserUI() {
   const button = $("#account-button");
-  button.textContent = state.user ? (state.user.role === "customer" ? state.user.full_name.split(" ")[0] : "My workspace") : "Sign in";
+  if (!state.user) {
+    button.textContent = "Sign in";
+  } else if (state.user.role === "customer") {
+    button.textContent = state.user.full_name.split(" ")[0];
+  } else if (["owner", "super_admin"].includes(state.user.role)) {
+    button.textContent = "Owner workspace";
+  } else if (["restaurant_admin", "restaurant_manager"].includes(state.user.role)) {
+    button.textContent = "Admin workspace";
+  } else {
+    button.textContent = "Employee workspace";
+  }
 }
 
 function openAuth(mode = "login") {
   state.modalMode = mode;
+  const registering = mode === "register";
+  const bootstrap = mode === "admin" || mode === "owner";
+  const needsName = registering || bootstrap;
   const admin = mode === "admin";
-  const registering = mode !== "login";
-  openModal(`<span class="section-kicker">${admin ? "RESTAURANT WORKSPACE" : "A SEAT AT OUR TABLE"}</span>
-    <h2 id="modal-title">${admin ? "Set up your admin." : registering ? "Make yourself at home." : "Welcome back."}</h2>
-    <p>${admin ? "Create the first restaurant administrator with the private bootstrap key configured by the site owner." : "Sign in to keep track of your orders, reservations and meal plan."}</p>
+  const owner = mode === "owner";
+  openModal(`<span class="section-kicker">${bootstrap ? "RESTAURANT WORKSPACE" : "A SEAT AT OUR TABLE"}</span>
+    <h2 id="modal-title">${admin ? "Set up your admin." : owner ? "Set up the owner account." : registering ? "Make yourself at home." : "Welcome back."}</h2>
+    <p>${admin ? "Create an administrator account using the private admin setup key." : owner ? "Create the restaurant’s master account using the private owner setup key." : registering ? "Create a customer account to order, book and save meal plans." : "Choose the account type you were assigned when your account was created."}</p>
     <form class="modal-form" id="auth-form">
-      ${registering ? '<label>Your name<input name="full_name" required minlength="2" maxlength="100" autocomplete="name"></label>' : ""}
+      ${needsName ? '<label>Your name<input name="full_name" required minlength="2" maxlength="100" autocomplete="name"></label>' : ""}
+      ${mode === "login" ? '<label>Login as<select name="login_as"><option value="customer">Customer</option><option value="employee">Employee</option><option value="admin">Admin</option><option value="owner">Owner</option></select></label>' : ""}
       <label>Email address<input name="email" type="email" required maxlength="254" autocomplete="email"></label>
-      <label>Password<input name="password" type="password" required minlength="10" maxlength="128" autocomplete="${registering ? "new-password" : "current-password"}"></label>
-      ${admin ? '<label>Private setup key<input name="bootstrap_key" type="password" required autocomplete="off"></label>' : ""}
-      <button class="button button-dark button-full" type="submit">${admin ? "Create administrator" : registering ? "Create my account" : "Sign in"} <span>↗</span></button>
+      <label>Password<input name="password" type="password" required minlength="10" maxlength="128" autocomplete="${needsName ? "new-password" : "current-password"}"></label>
+      ${bootstrap ? `<label>Private ${admin ? "admin" : "owner"} setup key<input name="bootstrap_key" type="password" required autocomplete="off"></label>` : ""}
+      <button class="button button-dark button-full" type="submit">${admin ? "Create administrator" : owner ? "Create owner account" : registering ? "Create customer account" : "Sign in"} <span>↗</span></button>
     </form>
-    ${!admin ? `<p class="auth-switch-row">${registering ? "Already have an account?" : "New around here?"} <button class="auth-switch" id="auth-switch">${registering ? "Sign in" : "Create an account"}</button></p>` : ""}
-    ${!registering ? '<div class="admin-section"><button class="auth-switch" id="admin-setup">Set up the restaurant administrator</button></div>' : ""}
-    ${admin ? '<div class="admin-section"><button class="auth-switch" id="back-to-login">Back to sign in</button></div>' : ""}`);
+    ${!bootstrap ? `<p class="auth-switch-row">${registering ? "Already have an account?" : "New around here?"} <button class="auth-switch" id="auth-switch">${registering ? "Sign in" : "Create a customer account"}</button></p>` : ""}
+    ${mode === "login" ? '<div class="admin-section"><button class="auth-switch" id="admin-setup">Set up administrator</button><button class="auth-switch" id="owner-setup">Set up owner account</button></div>' : ""}
+    ${bootstrap ? '<div class="admin-section"><button class="auth-switch" id="back-to-login">Back to sign in</button></div>' : ""}`);
   $("#auth-form").addEventListener("submit", submitAuth);
   $("#auth-switch")?.addEventListener("click", () => openAuth(registering ? "login" : "register"));
   $("#admin-setup")?.addEventListener("click", () => openAuth("admin"));
+  $("#owner-setup")?.addEventListener("click", () => openAuth("owner"));
   $("#back-to-login")?.addEventListener("click", () => openAuth("login"));
 }
 
@@ -228,7 +245,12 @@ async function submitAuth(event) {
   event.preventDefault();
   const form = Object.fromEntries(new FormData(event.currentTarget).entries());
   const mode = state.modalMode;
-  const endpoint = mode === "login" ? "/api/auth/login" : mode === "admin" ? "/api/auth/bootstrap-admin" : "/api/auth/register";
+  const endpoint = {
+    login: "/api/auth/login",
+    register: "/api/auth/register",
+    admin: "/api/auth/bootstrap-admin",
+    owner: "/api/auth/bootstrap-owner",
+  }[mode];
   const button = $("button[type=submit]", event.currentTarget);
   button.disabled = true;
   try {
@@ -250,7 +272,8 @@ async function openAccount() {
     openAuth("login");
     return;
   }
-  const isAdmin = ["super_admin", "restaurant_admin", "restaurant_manager"].includes(state.user.role);
+  const isAdmin = ["owner", "super_admin", "restaurant_admin", "restaurant_manager"].includes(state.user.role);
+  const isEmployee = ["employee", "receptionist", "chef", "kitchen_staff", "waiter", "cashier", "inventory_manager", "hr_manager"].includes(state.user.role);
   openModal(`<span class="section-kicker">${isAdmin ? "RESTAURANT WORKSPACE" : "YOUR GATHER & GRAIN"}</span>
     <h2 id="modal-title">Hello, ${safe(state.user.full_name.split(" ")[0])}.</h2><p>${safe(state.user.email)} · ${safe(state.user.role.replaceAll("_", " "))}</p>
     <div id="account-content"><p>Getting your details…</p></div><button class="button button-line button-full" id="signout-button">Sign out</button>`);
@@ -262,7 +285,42 @@ async function openAccount() {
     toast("You are signed out.");
   });
   if (isAdmin) loadAdminDashboard();
+  else if (isEmployee) loadEmployeeAccount();
   else loadCustomerAccount();
+}
+
+async function loadEmployeeAccount() {
+  try {
+    const [profile, work] = await Promise.all([api("/api/employees/me"), api("/api/employees/me/work")]);
+    const employee = profile.employee;
+    $("#account-content").innerHTML = `
+      <div class="admin-section"><h3>Your employment details</h3>
+        <div class="admin-grid">
+          <div class="stat-card"><strong>${safe(employee.employee_code)}</strong><small>Employee ID</small></div>
+          <div class="stat-card"><strong>${safe(employee.role.replaceAll("_", " "))}</strong><small>Role</small></div>
+          <div class="stat-card"><strong>${safe(employee.department)}</strong><small>Department</small></div>
+          <div class="stat-card"><strong>${money(employee.salary)}</strong><small>Monthly salary</small></div>
+        </div>
+        <p>${safe(employee.employment_type)} · Joined ${safe(employee.joined_on || "date not recorded")} · ${safe(employee.phone || "No phone on file")}</p>
+      </div>
+      <div class="admin-section"><h3>Time worked</h3><p>${employee.hours_this_month} hours this month · ${work.hours_in_recent_sessions} hours in recent sessions</p>
+        <p>${work.active_session ? `Clocked in since ${safe(work.active_session.clock_in.replace("T", " ").slice(0, 16))}` : "You are currently clocked out."}</p>
+        <button class="button button-dark" id="employee-clock" data-action="${work.active_session ? "clock-out" : "clock-in"}">${work.active_session ? "Clock out" : "Clock in"}</button>
+      </div>
+      <div class="admin-section"><h3>Recent work sessions</h3><div class="admin-list">${work.sessions.length ? work.sessions.map((session) => `<div class="admin-list-row"><span>${safe(session.clock_in.replace("T", " ").slice(0, 16))}${session.clock_out ? ` – ${safe(session.clock_out.replace("T", " ").slice(11, 16))}` : " · in progress"}${session.adjustment_note ? `<small> · ${safe(session.adjustment_note)}</small>` : ""}</span><strong>${session.clock_out ? `${(session.minutes_worked / 60).toFixed(2)} h` : "Active"}</strong></div>`).join("") : "<p>No work sessions yet.</p>"}</div></div>`;
+    $("#employee-clock").addEventListener("click", async (event) => {
+      const action = event.currentTarget.dataset.action;
+      try {
+        await api(`/api/employees/me/${action}`, { method: "POST", body: "{}" });
+        toast(action === "clock-in" ? "You are clocked in." : "Your work session is saved.");
+        loadEmployeeAccount();
+      } catch (error) {
+        toast(error.message, "error");
+      }
+    });
+  } catch (error) {
+    $("#account-content").innerHTML = `<p>${safe(error.message)}</p>`;
+  }
 }
 
 async function loadCustomerAccount() {
@@ -287,10 +345,13 @@ async function loadAdminDashboard() {
       <div class="admin-section"><h3>Kitchen queue</h3><div class="admin-list">${dashboard.recent_orders.length ? dashboard.recent_orders.map((order) => `<div class="admin-list-row"><span>${safe(order.reference)} · ${safe(order.status)}</span><span>${money(order.total)} ${["placed","confirmed","preparing","ready"].includes(order.status) ? `<button data-admin-order="${order.reference}">Advance</button>` : ""}</span></div>`).join("") : "<p>New orders will show here.</p>"}</div></div>
       <div class="admin-section"><h3>Stock watch</h3><div class="admin-list">${inventory.items.filter((item) => item.low_stock || item.expiring_soon).slice(0,6).map((item) => `<div class="admin-list-row"><span>${safe(item.name)} · ${item.quantity} ${safe(item.unit)}${item.low_stock ? " · Low" : ""}${item.expiring_soon ? " · Expiring" : ""}</span><button data-stock-id="${item.id}" data-stock-name="${safe(item.name)}">Adjust</button></div>`).join("") || "<p>Nothing needs attention right now.</p>"}</div></div>
       <div class="admin-section"><h3>Demand outlook · next 7 days</h3><div class="admin-list">${demand.demand.slice(0,5).map((item) => `<div class="admin-list-row"><span>${safe(item.name)} <small>(${item.sold_last_28_days} sold in 28 days)</small></span><strong>${item.suggested_next_7_days} suggested</strong></div>`).join("")}</div><p>${safe(demand.note)}</p><p>Estimated wait: ${demand.waiting_minutes} min · ${demand.pending_orders} open orders · ${demand.active_kitchen_staff} kitchen staff</p></div>
-      <div class="admin-section"><h3>Team</h3>${employees.employees.map((employee) => `<div class="admin-list-row"><span>${safe(employee.name)} · ${safe(employee.department)}</span><strong>${safe(employee.role.replaceAll("_"," "))}</strong></div>`).join("")}</div>
-      <div class="admin-section"><h3>Quick actions</h3><div class="card-buttons"><button id="admin-add-dish">Add a dish</button><button id="admin-add-expense">Record expense</button><button id="admin-daily-close">Daily close report</button></div><div id="admin-action-result"></div></div>`;
+      <div class="admin-section"><h3>Team · salary & hours this month</h3><div class="admin-list">${employees.employees.map((employee) => `<div class="admin-list-row"><span>${safe(employee.name)} · ${safe(employee.department)}<br><small>${safe(employee.role.replaceAll("_"," "))} · ${employee.hours_this_month} hours · ${money(employee.salary)}/month</small></span><span class="card-buttons"><button data-employee-work="${employee.id}">Work log</button><button data-employee-salary="${employee.id}" data-employee-name="${safe(employee.name)}" data-salary="${employee.salary}">Salary</button></span></div>`).join("")}</div></div>
+      <div class="admin-section"><h3>Quick actions</h3><div class="card-buttons"><button id="admin-add-employee">Add employee</button><button id="admin-add-dish">Add a dish</button><button id="admin-add-expense">Record expense</button><button id="admin-daily-close">Daily close report</button></div><div id="admin-action-result"></div></div>`;
     $$("[data-admin-order]").forEach((button) => button.addEventListener("click", () => advanceOrder(button.dataset.adminOrder)));
     $$("[data-stock-id]").forEach((button) => button.addEventListener("click", () => adjustStock(button.dataset.stockId, button.dataset.stockName)));
+    $$("[data-employee-work]").forEach((button) => button.addEventListener("click", () => showEmployeeWork(button.dataset.employeeWork)));
+    $$("[data-employee-salary]").forEach((button) => button.addEventListener("click", () => showSalaryForm(button.dataset.employeeSalary, button.dataset.employeeName, button.dataset.salary)));
+    $("#admin-add-employee").addEventListener("click", showAddEmployeeForm);
     $("#admin-add-dish").addEventListener("click", showAddDishForm);
     $("#admin-add-expense").addEventListener("click", showExpenseForm);
     $("#admin-daily-close").addEventListener("click", showDailyClose);
@@ -319,6 +380,79 @@ function adjustStock(id, name) {
     const data = Object.fromEntries(new FormData(event.currentTarget));
     try { await api(`/api/inventory/${id}`, { method: "PATCH", body: JSON.stringify({ change: Number(data.change), reason: data.reason }) }); toast("Stock adjustment saved."); loadAdminDashboard(); }
     catch (error) { toast(error.message, "error"); }
+  });
+}
+
+function showAddEmployeeForm() {
+  $("#admin-action-result").innerHTML = `<form class="modal-form" id="employee-form">
+    <div class="admin-form-row"><label>Employee name<input name="name" required minlength="2" maxlength="100"></label><label>Employee ID<input name="employee_code" required minlength="2" maxlength="30"></label></div>
+    <div class="admin-form-row"><label>Work email<input name="email" type="email" required maxlength="254"></label><label>Temporary password<input name="password" type="password" required minlength="10" maxlength="128"></label></div>
+    <div class="admin-form-row"><label>Role<select name="role"><option value="employee">Employee</option><option value="chef">Chef</option><option value="kitchen_staff">Kitchen staff</option><option value="waiter">Waiter</option><option value="cashier">Cashier</option><option value="receptionist">Receptionist</option><option value="inventory_manager">Inventory manager</option><option value="hr_manager">HR manager</option></select></label><label>Department<input name="department" required maxlength="60" placeholder="Kitchen, Service…"></label></div>
+    <div class="admin-form-row"><label>Monthly salary (₹)<input name="salary" type="number" min="0" required></label><label>Phone<input name="phone" type="tel" maxlength="30"></label></div>
+    <label>Employment type<select name="employment_type"><option>Full-time</option><option>Part-time</option><option>Contract</option></select></label>
+    <button class="button button-dark">Create employee account</button>
+    <small class="fine-print">Share the temporary password privately. The employee can clock in and view their own employment details after signing in.</small>
+  </form>`;
+  $("#employee-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const data = Object.fromEntries(new FormData(event.currentTarget));
+    try {
+      await api("/api/admin/employees", { method: "POST", body: JSON.stringify({ ...data, salary: Number(data.salary) }) });
+      toast("Employee account created.");
+      loadAdminDashboard();
+    } catch (error) {
+      toast(error.message, "error");
+    }
+  });
+}
+
+function showSalaryForm(employeeId, name, salary) {
+  $("#admin-action-result").innerHTML = `<form class="modal-form" id="salary-form">
+    <h4>Update salary · ${safe(name)}</h4>
+    <label>New monthly salary (₹)<input name="salary" type="number" min="0" value="${safe(salary)}" required></label>
+    <label>Reason for change<input name="reason" minlength="3" maxlength="250" required placeholder="Annual review, promotion…"></label>
+    <button class="button button-dark">Save salary change</button>
+  </form>`;
+  $("#salary-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const data = Object.fromEntries(new FormData(event.currentTarget));
+    try {
+      await api(`/api/admin/employees/${employeeId}/salary`, { method: "PATCH", body: JSON.stringify({ salary: Number(data.salary), reason: data.reason }) });
+      toast("Salary updated and change recorded.");
+      loadAdminDashboard();
+    } catch (error) {
+      toast(error.message, "error");
+    }
+  });
+}
+
+async function showEmployeeWork(employeeId) {
+  try {
+    const { sessions } = await api(`/api/admin/work-sessions?employee_id=${employeeId}`);
+    $("#admin-action-result").innerHTML = `<div class="admin-section"><h4>Work sessions</h4><div class="admin-list">${sessions.length ? sessions.map((session) => `<div class="admin-list-row"><span>${safe(session.clock_in.replace("T", " ").slice(0, 16))}${session.clock_out ? ` – ${safe(session.clock_out.replace("T", " ").slice(11, 16))}` : " · in progress"}<small>${session.adjustment_note ? `Adjustment: ${safe(session.adjustment_note)}` : ""}</small></span><span>${session.clock_out ? `${session.hours_worked} h <button data-adjust-session="${session.id}" data-session-hours="${session.hours_worked}">Edit hours</button>` : "Clocked in"}</span></div>`).join("") : "<p>No tracked work sessions yet.</p>"}</div></div>`;
+    $$("[data-adjust-session]").forEach((button) => button.addEventListener("click", () => showHoursForm(button.dataset.adjustSession, button.dataset.sessionHours)));
+  } catch (error) {
+    toast(error.message, "error");
+  }
+}
+
+function showHoursForm(sessionId, hours) {
+  $("#admin-action-result").innerHTML = `<form class="modal-form" id="hours-form">
+    <h4>Correct recorded work time</h4>
+    <label>Hours worked<input name="hours" type="number" min="0.02" max="24" step="0.01" value="${safe(hours)}" required></label>
+    <label>Reason for correction<input name="reason" minlength="3" maxlength="250" required></label>
+    <button class="button button-dark">Save correction</button>
+  </form>`;
+  $("#hours-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const data = Object.fromEntries(new FormData(event.currentTarget));
+    try {
+      await api(`/api/admin/work-sessions/${sessionId}`, { method: "PATCH", body: JSON.stringify({ hours: Number(data.hours), reason: data.reason }) });
+      toast("Work hours corrected and recorded.");
+      loadAdminDashboard();
+    } catch (error) {
+      toast(error.message, "error");
+    }
   });
 }
 
@@ -688,6 +822,13 @@ function bindEvents() {
     $$(".filter-chip", $("#diet-filters")).forEach((chip) => chip.classList.toggle("active", chip === button));
     updateMenu();
   });
+  $("#meal-filters").addEventListener("click", (event) => {
+    const button = event.target.closest("[data-category]");
+    if (!button) return;
+    state.activeCategory = button.dataset.category;
+    $$(".filter-chip", $("#meal-filters")).forEach((chip) => chip.classList.toggle("active", chip === button));
+    updateMenu();
+  });
   $("#avoid-toggle").addEventListener("click", () => {
     const panel = $("#allergen-panel");
     panel.hidden = !panel.hidden;
@@ -724,7 +865,17 @@ function bindEvents() {
     const button = event.target.closest("[data-compare]");
     if (button) toggleCompare(Number(button.dataset.compare));
   });
-  $("#show-all-menu").addEventListener("click", () => { state.activeDiet = ""; state.query = ""; state.avoid = []; $("#menu-search").value = ""; $("#allergen-panel").querySelectorAll("input").forEach((input) => input.checked = false); updateMenu(); });
+  $("#show-all-menu").addEventListener("click", () => {
+    state.activeDiet = "";
+    state.activeCategory = "";
+    state.query = "";
+    state.avoid = [];
+    $("#menu-search").value = "";
+    $("#allergen-panel").querySelectorAll("input").forEach((input) => input.checked = false);
+    $$(".filter-chip", $("#meal-filters")).forEach((chip) => chip.classList.toggle("active", !chip.dataset.category));
+    $$(".filter-chip", $("#diet-filters")).forEach((chip) => chip.classList.toggle("active", !chip.dataset.diet));
+    updateMenu();
+  });
   $("#booking-date").value = today();
   $("#booking-date").min = today();
   $("#booking-date").addEventListener("change", loadTables);
