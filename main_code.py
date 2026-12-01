@@ -11,10 +11,12 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Annotated, Literal
 
-from fastapi import Cookie, Depends, FastAPI, Header, HTTPException, Query, Response
-from fastapi.responses import FileResponse
+from authlib.integrations.starlette_client import OAuth, OAuthError
+from fastapi import Cookie, Depends, FastAPI, Header, HTTPException, Query, Request, Response
+from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
+from starlette.middleware.sessions import SessionMiddleware
 
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -24,6 +26,9 @@ SESSION_SECRET = os.getenv("RESTAURANT_SESSION_SECRET", "change-this-development
 COOKIE_SECURE = os.getenv("COOKIE_SECURE", "false").lower() == "true"
 SESSION_COOKIE = "restaurant_session"
 SESSION_LIFETIME = 60 * 60 * 24 * 7
+GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID", "").strip()
+GOOGLE_CLIENT_SECRET = os.getenv("GOOGLE_CLIENT_SECRET", "").strip()
+GOOGLE_REDIRECT_URI = os.getenv("GOOGLE_REDIRECT_URI", "").strip()
 
 ROLES = {
     "owner", "super_admin", "restaurant_admin", "restaurant_manager", "employee", "receptionist",
@@ -36,7 +41,23 @@ EMPLOYEE_ROLES = {
 }
 
 app = FastAPI(title="Gather & Grain Restaurant", version="1.0.0")
+app.add_middleware(
+    SessionMiddleware,
+    secret_key=SESSION_SECRET,
+    max_age=600,
+    same_site="lax",
+    https_only=COOKIE_SECURE,
+)
 app.mount("/assets", StaticFiles(directory=STATIC_DIR), name="assets")
+google_oauth = OAuth()
+if GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET and GOOGLE_REDIRECT_URI:
+    google_oauth.register(
+        name="google",
+        client_id=GOOGLE_CLIENT_ID,
+        client_secret=GOOGLE_CLIENT_SECRET,
+        server_metadata_url="https://accounts.google.com/.well-known/openid-configuration",
+        client_kwargs={"scope": "openid email profile"},
+    )
 
 
 class ClosingConnection(sqlite3.Connection):
@@ -349,6 +370,15 @@ def initialize_database() -> None:
                 role TEXT NOT NULL DEFAULT 'customer',
                 created_at TEXT NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS external_auth_identities (
+                id INTEGER PRIMARY KEY,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                provider TEXT NOT NULL,
+                subject TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                UNIQUE(provider, subject),
+                UNIQUE(provider, user_id)
+            );
             CREATE TABLE IF NOT EXISTS menu_items (
                 id INTEGER PRIMARY KEY,
                 name TEXT NOT NULL,
@@ -634,11 +664,107 @@ def create_account(payload: RegisterRequest, role: str) -> dict:
         return insert_account(db, payload, role)
 
 
+def resolve_google_customer(subject: str, email: str, full_name: str) -> dict:
+    subject = subject.strip()
+    email = email.strip().lower()
+    full_name = full_name.strip()[:100] or "Google customer"
+    if not subject or "@" not in email:
+        raise HTTPException(401, "Google did not provide a valid verified identity.")
+
+    with transaction() as db:
+        identity = db.execute(
+            """SELECT u.id,u.email,u.full_name,u.role
+            FROM external_auth_identities i JOIN users u ON u.id=i.user_id
+            WHERE i.provider='google' AND i.subject=?""",
+            (subject,),
+        ).fetchone()
+        if identity:
+            if identity["role"] != "customer":
+                raise HTTPException(403, "Google sign-in is available for customer accounts only.")
+            return dict(identity)
+
+        user = db.execute(
+            "SELECT id,email,full_name,role FROM users WHERE email=? COLLATE NOCASE",
+            (email,),
+        ).fetchone()
+        if user and user["role"] != "customer":
+            raise HTTPException(403, "Use your assigned employee, admin, or owner sign-in.")
+
+        if user:
+            linked = db.execute(
+                "SELECT subject FROM external_auth_identities WHERE provider='google' AND user_id=?",
+                (user["id"],),
+            ).fetchone()
+            if linked and linked["subject"] != subject:
+                raise HTTPException(409, "This account is already linked to a different Google account.")
+            user_id = user["id"]
+        else:
+            cursor = db.execute(
+                """INSERT INTO users(email,password_hash,full_name,role,created_at)
+                VALUES(?,?,?,?,?)""",
+                (email, hash_password(secrets.token_urlsafe(48)), full_name, "customer", now_iso()),
+            )
+            user_id = cursor.lastrowid
+
+        db.execute(
+            """INSERT INTO external_auth_identities(user_id,provider,subject,created_at)
+            VALUES(?,'google',?,?)""",
+            (user_id, subject, now_iso()),
+        )
+        user = db.execute(
+            "SELECT id,email,full_name,role FROM users WHERE id=?",
+            (user_id,),
+        ).fetchone()
+    return dict(user)
+
+
 @app.post("/api/auth/register", status_code=201)
 def register(payload: RegisterRequest, response: Response):
     user = create_account(payload, "customer")
     response.set_cookie(SESSION_COOKIE, sign_session(user["id"]), httponly=True, secure=COOKIE_SECURE, samesite="lax", max_age=SESSION_LIFETIME)
     return {"user": user}
+
+
+@app.get("/api/auth/google")
+async def google_login(request: Request):
+    if not GOOGLE_CLIENT_ID or not GOOGLE_CLIENT_SECRET or not GOOGLE_REDIRECT_URI:
+        raise HTTPException(503, "Google sign-in is not configured on this server.")
+    return await google_oauth.google.authorize_redirect(request, GOOGLE_REDIRECT_URI)
+
+
+@app.get("/api/auth/google/callback", name="google_callback")
+async def google_callback(request: Request):
+    if not GOOGLE_CLIENT_ID or not GOOGLE_CLIENT_SECRET or not GOOGLE_REDIRECT_URI:
+        raise HTTPException(503, "Google sign-in is not configured on this server.")
+    try:
+        token = await google_oauth.google.authorize_access_token(request)
+    except OAuthError as exc:
+        raise HTTPException(401, "Google sign-in could not be completed.") from exc
+
+    claims = token.get("userinfo")
+    if (
+        not claims
+        or claims.get("email_verified") is not True
+        or not claims.get("sub")
+        or not claims.get("email")
+    ):
+        raise HTTPException(401, "Google did not return a verified email address.")
+
+    user = resolve_google_customer(
+        str(claims["sub"]),
+        str(claims["email"]),
+        str(claims.get("name") or ""),
+    )
+    response = RedirectResponse("/", status_code=303)
+    response.set_cookie(
+        SESSION_COOKIE,
+        sign_session(user["id"]),
+        httponly=True,
+        secure=COOKIE_SECURE,
+        samesite="lax",
+        max_age=SESSION_LIFETIME,
+    )
+    return response
 
 
 @app.post("/api/auth/bootstrap-admin", status_code=201)

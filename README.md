@@ -33,9 +33,27 @@ uvicorn main_code:app --reload
 
 In the website, choose **Sign in → Set up administrator** or **Set up owner account** and enter the matching bootstrap key. Keep these keys private and configure them as server environment variables (including Render) rather than putting them in source control. The owner role has master access; administrators can manage day-to-day operations and staff. Customer registration is open, but staff accounts must be created by an administrator or owner. Use HTTPS and set `COOKIE_SECURE=true` when deploying behind TLS. Do not use the development session-secret fallback in production.
 
+### Enable Continue with Google
+
+Create a Google OAuth client ID for a **Web application** and add the exact callback URL to its authorized redirect URIs:
+
+- Local: `http://127.0.0.1:8000/api/auth/google/callback`
+- Render: `https://YOUR-SERVICE.onrender.com/api/auth/google/callback`
+
+Set these server environment variables (and keep the client secret private):
+
+```sh
+export GOOGLE_CLIENT_ID='your-client-id'
+export GOOGLE_CLIENT_SECRET='your-client-secret'
+export GOOGLE_REDIRECT_URI='http://127.0.0.1:8000/api/auth/google/callback'
+```
+
+Set `GOOGLE_REDIRECT_URI` to the matching local or Render callback URL; it must exactly match a URI registered in the Google OAuth client. Google sign-in is for customers. It accepts verified Google email addresses, creates a customer account on first sign-in, and links later sign-ins to that account. Employee, admin, and owner accounts must continue to use their assigned sign-in mode.
+
 ## Included workflows
 
 - Customer registration, sign-in/out, signed HTTP-only session cookies, and role-checked API access.
+- Customer sign-in and registration with Google OpenID Connect; verified Google identities are linked to customer accounts.
 - Searchable sample menu with ingredient, allergen and nutrition details; dietary filters, sorting, preference-based recommendations, comparison, and ingredient exclusions.
 - Nine Indian dishes across Breakfast, Lunch and Dinner, with working meal-category filters and recipe-linked stock usage.
 - Transactional table reservations with seating-capacity and overlapping-booking checks.
@@ -48,7 +66,7 @@ In the website, choose **Sign in → Set up administrator** or **Set up owner ac
 
 ## API groups
 
-- `/api/auth/*` — customer registration, role-specific login, logout, current user, one-time admin and owner bootstrap.
+- `/api/auth/*` — customer registration, role-specific login, Google OpenID Connect, logout, current user, one-time admin and owner bootstrap.
 - `/api/menu*`, `/api/recommendations` — menu discovery and rule-based meal suggestions.
 - `/api/tables`, `/api/reservations/*` — availability and reservations.
 - `/api/orders*`, `/api/reviews` — ordering, kitchen status, order history and verified reviews.
