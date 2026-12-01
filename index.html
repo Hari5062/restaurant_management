@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f2e9">
+  <meta name="description" content="Thoughtful seasonal food, transparent nutrition and a calmer way to dine at Gather & Grain.">
+  <title>Gather & Grain — Eat well, feel good</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/styles.css?v=2">
+  <script src="/assets/app.js" defer></script>
+</head>
+<body>
+  <div class="announcement"><span class="announcement-dot"></span> Thoughtfully sourced · made fresh every day <span class="announcement-right">Open today, 8:00 am — 10:00 pm</span></div>
+  <header class="site-header">
+    <a class="brand" href="#home" aria-label="Gather and Grain home">
+      <span class="brand-mark">g<span>+</span></span>
+      <span><strong>gather<span class="brand-amp">&</span>grain</strong><small>GOOD FOOD, GOOD FEELING</small></span>
+    </a>
+    <button class="mobile-menu" id="mobile-menu" aria-label="Open menu">☰</button>
+    <nav id="main-nav" aria-label="Main navigation">
+      <a href="#menu">Our menu</a><a href="#experience">The space</a><a href="#planner">Meal planner</a><a href="#story">Our story</a>
+    </nav>
+    <div class="header-actions">
+      <button class="icon-button theme-toggle" id="theme-toggle" aria-label="Toggle dark mode">◐</button>
+      <button class="text-button" id="account-button">Sign in</button>
+      <button class="cart-button" id="cart-open">Your bag <span id="cart-count">0</span></button>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero" id="home">
+      <div class="hero-copy">
+        <div class="eyebrow"><span class="eyebrow-line"></span> FOOD WITH FEELING</div>
+        <h1>Eat well.<br><em>Feel good.</em><br>Choose smarter.</h1>
+        <p>Seasonal plates made with care, served with the little details that make a meal feel like yours.</p>
+        <div class="hero-actions"><a class="button button-dark" href="#menu">Explore the menu <span>↗</span></a><a class="button button-line" href="#recommend">Find my meal <span>⌄</span></a></div>
+        <div class="hero-note"><span class="avatar-stack"><i>✿</i><i>●</i><i>✦</i></span><span><strong>Good food, no guesswork.</strong><br><small>Ingredients & nutrition, always on the table.</small></span></div>
+      </div>
+      <div class="hero-visual">
+        <div class="hero-scene" id="hero-scene" aria-label="Interactive 3D restaurant dining room">
+          <div class="scene-loader" id="scene-loader"><span class="loader-ring"></span><small>SETTING THE TABLE</small></div>
+          <div class="scene-caption"><span class="live-dot"></span> A LITTLE LOOK INSIDE <span class="caption-right">DRAG TO EXPLORE ↗</span></div>
+        </div>
+        <div class="floating-note note-top"><span class="note-icon">✿</span><span><strong>Made for real life</strong><small>Ingredient-first, always</small></span></div>
+        <div class="floating-note note-bottom"><span class="dish-emoji">🥗</span><span><strong>Today’s little favorite</strong><small>Garden paneer bowl · 510 kcal*</small></span><span class="note-arrow">↗</span></div>
+        <span class="hero-side-label">SEASONAL · SLOW-MADE · SHARED</span>
+      </div>
+      <div class="hero-bottom"><span>01 — THOUGHTFUL FOOD</span><span>SCROLL TO FEEL AT HOME ↓</span><span>*Nutrition is estimated per serving</span></div>
+    </section>
+
+    <section class="intro-strip" id="story">
+      <span class="section-kicker">A TABLE FOR EVERY KIND OF DAY</span>
+      <p>We believe a good meal should make you feel <em>good about what’s on your plate</em> — and even better about sharing it.</p>
+      <a href="#experience" class="under-link">Come on in <span>↗</span></a>
+    </section>
+
+    <section class="menu-section section-pad" id="menu">
+      <div class="section-heading">
+        <div><span class="section-kicker">THE GOOD STUFF</span><h2>Made with care.<br><em>Picked by you.</em></h2></div>
+        <p>Honest ingredients, bright flavors, and all the details you need to choose what feels right.</p>
+      </div>
+      <div class="menu-toolbar">
+        <label class="search-box"><span>⌕</span><input id="menu-search" type="search" placeholder="Search a dish, ingredient, or craving…" aria-label="Search menu"></label>
+        <label class="select-wrap"><span class="sr-only">Sort menu</span><select id="sort-menu"><option value="">A little of everything</option><option value="price-asc">Price: low to high</option><option value="price-desc">Price: high to low</option><option value="calories">Lowest calories</option><option value="protein">Most protein</option></select></label>
+      </div>
+      <div class="filter-row">
+        <div class="filter-chips" id="diet-filters">
+          <button class="filter-chip active" data-diet="">All plates</button><button class="filter-chip" data-diet="Vegetarian">Vegetarian</button>
+          <button class="filter-chip" data-diet="Vegan">Vegan</button><button class="filter-chip" data-diet="High protein">High protein</button>
+          <button class="filter-chip" data-diet="High fibre">High fibre</button><button class="filter-chip" data-diet="Gluten-free">Gluten-free</button>
+        </div>
+        <button class="filter-chip allergen-toggle" id="avoid-toggle">⚑ Avoid an allergen</button>
+      </div>
+      <div class="allergen-panel" id="allergen-panel" hidden>
+        <span class="allergen-intro">Hide dishes listing:</span>
+        <label><input type="checkbox" value="Milk"> Milk</label><label><input type="checkbox" value="Peanuts"> Peanuts</label>
+        <label><input type="checkbox" value="Tree nuts"> Tree nuts</label><label><input type="checkbox" value="Soy"> Soy</label>
+        <label><input type="checkbox" value="Wheat"> Wheat</label><label><input type="checkbox" value="Gluten"> Gluten</label>
+        <label><input type="checkbox" value="Egg"> Egg</label><label><input type="checkbox" value="Sesame"> Sesame</label>
+      </div>
+      <p class="allergy-disclaimer">Allergen filters use listed ingredients only. Our kitchen handles common allergens, so cross-contact is possible — please speak with our team before ordering.</p>
+      <div class="menu-grid" id="menu-grid"><div class="loading-card"><span class="loader-ring"></span> Gathering the good stuff…</div></div>
+      <div class="menu-foot"><span>GOOD FOOD, NO GUESSWORK.</span><button class="under-link" id="show-all-menu">See all our plates <span>↗</span></button><span>ALL NUTRITION VALUES ARE ESTIMATES*</span></div>
+    </section>
+
+    <section class="recommend-section section-pad" id="recommend">
+      <div class="recommend-art"><div class="recommend-orb">✳</div><div class="recommend-card-float"><span>YOUR KIND OF PLATE</span><strong>Curious, not<br>complicated.</strong><small>Little nudges, never rules.</small></div></div>
+      <div class="recommend-copy"><span class="section-kicker">A LITTLE HELP FINDING YOUR THING</span><h2>What sounds<br><em>good today?</em></h2><p>Tell us what you’re in the mood for. We’ll find a plate that fits — and tell you why it made the list.</p>
+        <div class="goal-options" id="goal-options">
+          <button class="goal-option active" data-goal="balanced"><span>✦</span><span><strong>A bit of balance</strong><small>Protein, fibre & feel-good flavors</small></span><span class="radio-dot"></span></button>
+          <button class="goal-option" data-goal="protein"><span>↗</span><span><strong>Something filling</strong><small>A little extra protein</small></span><span class="radio-dot"></span></button>
+          <button class="goal-option" data-goal="fibre"><span>❋</span><span><strong>More plant goodness</strong><small>Plates with a fibre boost</small></span><span class="radio-dot"></span></button>
+          <button class="goal-option" data-goal="lighter"><span>☼</span><span><strong>Keep it light</strong><small>Lower estimated calories</small></span><span class="radio-dot"></span></button>
+        </div>
+        <button class="button button-dark" id="recommend-button">Find my plates <span>↗</span></button>
+        <div class="recommend-results" id="recommend-results" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <section class="experience-section section-pad" id="experience">
+      <div class="section-heading"><div><span class="section-kicker">A SEAT WITH YOUR NAME ON IT</span><h2>Find your little<br><em>corner of calm.</em></h2></div><p>Take a peek around, pick a table, and we’ll have it ready when you arrive.</p></div>
+      <div class="experience-layout">
+        <div class="interior-scene" id="interior-scene"><div class="scene-loader"><span class="loader-ring"></span><small>OPENING THE DOORS</small></div><div class="scene-caption"><span class="live-dot"></span> THE GATHER & GRAIN DINING ROOM <span class="caption-right">DRAG · ZOOM · TAP A TABLE</span></div></div>
+        <div class="booking-card">
+          <span class="section-kicker">SAVE A SEAT</span><h3>Make it a<br><em>date.</em></h3>
+          <label>Date<input type="date" id="booking-date" required></label>
+          <label>Arrival time<select id="booking-time"><option>18:00</option><option>18:30</option><option selected>19:00</option><option>19:30</option><option>20:00</option><option>20:30</option></select></label>
+          <label>How many of you?<select id="booking-guests"><option value="1">1 guest</option><option value="2" selected>2 guests</option><option value="3">3 guests</option><option value="4">4 guests</option><option value="5">5 guests</option><option value="6">6 guests</option></select></label>
+          <div class="table-picker"><div class="picker-heading"><strong>Pick your table</strong><button class="under-link" id="refresh-tables">Refresh ↻</button></div><div class="table-list" id="table-list">Choose a date to see open tables.</div></div>
+          <button class="button button-dark button-full" id="book-table">Find a table <span>↗</span></button>
+          <small class="fine-print">Reservations are held for 15 minutes. A confirmation comes with your reference number.</small>
+        </div>
+      </div>
+    </section>
+
+    <section class="planner-section section-pad" id="planner">
+      <div class="planner-header"><div><span class="section-kicker">A PLAN, NOT A PRESCRIPTION</span><h2>A little rhythm<br><em>for your week.</em></h2></div><div class="planner-actions"><label>Week of <input id="plan-week" type="date"></label><button class="button button-line" id="load-plan">Load my plan</button></div></div>
+      <p class="planner-note">Build a week of meals that sounds good to you. This is general food information, not medical or dietetic advice.</p>
+      <div class="planner-board" id="planner-board"><p class="empty-state">Sign in to save a meal plan. Choose a dish below to get started.</p></div>
+      <div class="planner-add"><label>Pick a plate <select id="planner-dish"></select></label><label>For <select id="planner-meal"><option value="breakfast">Breakfast</option><option value="lunch">Lunch</option><option value="dinner">Dinner</option><option value="snack">Snack</option></select></label><button class="button button-dark" id="add-to-plan">Add to my week <span>＋</span></button></div>
+      <div class="daily-totals" id="daily-totals"></div>
+    </section>
+
+    <section class="compare-section section-pad" id="compare">
+      <div class="section-heading"><div><span class="section-kicker">NO GOOD OR BAD, JUST DIFFERENT</span><h2>Compare your<br><em>favorites.</em></h2></div><p>Pick up to three plates and see their details side by side, so you can choose with confidence.</p></div>
+      <div class="compare-select" id="compare-select"></div>
+      <div id="compare-result"><p class="empty-state">Choose two or three plates from the menu to compare.</p></div>
+    </section>
+
+    <section class="story-section section-pad">
+      <div class="story-quote"><span class="section-kicker">A NOTE FROM OUR KITCHEN</span><blockquote>“Good food isn’t about getting it perfect. It’s about knowing what’s in it, and enjoying every bit.”</blockquote><span>— THE GATHER & GRAIN CREW</span></div>
+      <div class="story-details"><div><span>01 / INGREDIENT FIRST</span><p>Seasonal produce and familiar ingredients. Every plate tells you what went into it.</p></div><div><span>02 / NO GUESSWORK</span><p>Nutrition is estimated per serving, with allergen notes and honest cross-contact guidance.</p></div><div><span>03 / ROOM TO GATHER</span><p>A warm table, thoughtful service and a menu that leaves room for what feels right to you.</p></div></div>
+    </section>
+  </main>
+
+  <footer class="site-footer"><div class="footer-main"><a class="brand footer-brand" href="#home"><span class="brand-mark">g<span>+</span></span><span><strong>gather<span class="brand-amp">&</span>grain</strong><small>GOOD FOOD, GOOD FEELING</small></span></a><p>Seasonal plates. Honest ingredients.<br>A table for every kind of day.</p><div class="footer-links"><a href="#menu">Menu</a><a href="#experience">Reservations</a><a href="#planner">Meal planner</a><a href="mailto:hello@gatherandgrain.example">Get in touch</a></div></div><div class="footer-bottom"><span>© 2026 GATHER & GRAIN · MADE WITH CARE</span><span>12 Garden Lane · Open daily 8am–10pm</span><span>Nutrition estimates are for information only.</span></div></footer>
+
+  <div class="modal-backdrop" id="modal-backdrop" hidden>
+    <section class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title"><button class="modal-close" id="modal-close" aria-label="Close dialog">×</button><div id="modal-content"></div></section>
+  </div>
+  <div class="toast-region" id="toast-region" aria-live="polite"></div>
+  <aside class="cart-drawer" id="cart-drawer" aria-label="Your bag" aria-hidden="true"><div class="drawer-header"><div><span class="section-kicker">GOOD THINGS AHEAD</span><h3>Your bag <span id="drawer-count">0</span></h3></div><button class="modal-close" id="cart-close" aria-label="Close bag">×</button></div><div id="cart-lines" class="cart-lines"></div><div id="cart-checkout" class="cart-checkout"></div></aside>
+</body>
+</html>
