@@ -26,9 +26,13 @@ SESSION_COOKIE = "restaurant_session"
 SESSION_LIFETIME = 60 * 60 * 24 * 7
 
 ROLES = {
-    "super_admin", "restaurant_admin", "restaurant_manager", "receptionist",
+    "owner", "super_admin", "restaurant_admin", "restaurant_manager", "employee", "receptionist",
     "chef", "kitchen_staff", "waiter", "cashier", "inventory_manager",
     "hr_manager", "customer",
+}
+EMPLOYEE_ROLES = {
+    "employee", "receptionist", "chef", "kitchen_staff", "waiter", "cashier",
+    "inventory_manager", "hr_manager",
 }
 
 app = FastAPI(title="Gather & Grain Restaurant", version="1.0.0")
@@ -152,7 +156,7 @@ def require_roles(*roles: str):
     return dependency
 
 
-ADMIN_ROLES = ("super_admin", "restaurant_admin", "restaurant_manager")
+ADMIN_ROLES = ("owner", "super_admin", "restaurant_admin", "restaurant_manager")
 app_admin = require_roles(*ADMIN_ROLES)
 inventory_access = require_roles(*ADMIN_ROLES, "inventory_manager")
 kitchen_access = require_roles(*ADMIN_ROLES, "chef", "kitchen_staff")
@@ -465,7 +469,31 @@ def initialize_database() -> None:
                 role TEXT NOT NULL,
                 department TEXT NOT NULL,
                 salary REAL NOT NULL DEFAULT 0,
-                active INTEGER NOT NULL DEFAULT 1
+                active INTEGER NOT NULL DEFAULT 1,
+                user_id INTEGER UNIQUE REFERENCES users(id),
+                email TEXT,
+                phone TEXT NOT NULL DEFAULT '',
+                joined_on TEXT NOT NULL DEFAULT '',
+                employment_type TEXT NOT NULL DEFAULT 'Full-time'
+            );
+            CREATE TABLE IF NOT EXISTS work_sessions (
+                id INTEGER PRIMARY KEY,
+                employee_id INTEGER NOT NULL REFERENCES employees(id),
+                clock_in TEXT NOT NULL,
+                clock_out TEXT,
+                minutes_worked INTEGER NOT NULL DEFAULT 0,
+                adjustment_note TEXT NOT NULL DEFAULT '',
+                adjusted_by INTEGER REFERENCES users(id),
+                created_at TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS employee_salary_history (
+                id INTEGER PRIMARY KEY,
+                employee_id INTEGER NOT NULL REFERENCES employees(id),
+                previous_salary REAL NOT NULL,
+                new_salary REAL NOT NULL,
+                reason TEXT NOT NULL,
+                changed_by INTEGER NOT NULL REFERENCES users(id),
+                changed_at TEXT NOT NULL
             );
             CREATE TABLE IF NOT EXISTS shifts (
                 id INTEGER PRIMARY KEY,
@@ -492,6 +520,19 @@ def initialize_database() -> None:
                 created_by INTEGER REFERENCES users(id)
             );
         """)
+        employee_columns = {
+            row["name"] for row in db.execute("PRAGMA table_info(employees)").fetchall()
+        }
+        employee_migrations = {
+            "user_id": "INTEGER REFERENCES users(id)",
+            "email": "TEXT",
+            "phone": "TEXT NOT NULL DEFAULT ''",
+            "joined_on": "TEXT NOT NULL DEFAULT ''",
+            "employment_type": "TEXT NOT NULL DEFAULT 'Full-time'",
+        }
+        for column, definition in employee_migrations.items():
+            if column not in employee_columns:
+                db.execute(f"ALTER TABLE employees ADD COLUMN {column} {definition}")
         existing_menu_names = {
             row["name"].casefold()
             for row in db.execute("SELECT name FROM menu_items").fetchall()
@@ -565,6 +606,7 @@ class RegisterRequest(BaseModel):
 class LoginRequest(BaseModel):
     email: str
     password: str
+    login_as: Literal["customer", "employee", "admin", "owner"] = "customer"
 
 
 class BootstrapRequest(RegisterRequest):
@@ -572,20 +614,24 @@ class BootstrapRequest(RegisterRequest):
     role: str = "restaurant_admin"
 
 
-def create_account(payload: RegisterRequest, role: str) -> dict:
+def insert_account(db: sqlite3.Connection, payload: RegisterRequest, role: str) -> dict:
     email = payload.email.lower().strip()
     if "@" not in email:
         raise HTTPException(422, "Enter a valid email address.")
-    with connect() as db:
-        try:
-            cursor = db.execute(
-                "INSERT INTO users(email,password_hash,full_name,role,created_at) VALUES(?,?,?,?,?)",
-                (email, hash_password(payload.password), payload.full_name.strip(), role, now_iso()),
-            )
-        except sqlite3.IntegrityError as exc:
-            raise HTTPException(409, "An account with that email already exists.") from exc
-        row = db.execute("SELECT id,email,full_name,role FROM users WHERE id=?", (cursor.lastrowid,)).fetchone()
+    try:
+        cursor = db.execute(
+            "INSERT INTO users(email,password_hash,full_name,role,created_at) VALUES(?,?,?,?,?)",
+            (email, hash_password(payload.password), payload.full_name.strip(), role, now_iso()),
+        )
+    except sqlite3.IntegrityError as exc:
+        raise HTTPException(409, "An account with that email already exists.") from exc
+    row = db.execute("SELECT id,email,full_name,role FROM users WHERE id=?", (cursor.lastrowid,)).fetchone()
     return dict(row)
+
+
+def create_account(payload: RegisterRequest, role: str) -> dict:
+    with connect() as db:
+        return insert_account(db, payload, role)
 
 
 @app.post("/api/auth/register", status_code=201)
@@ -600,13 +646,29 @@ def bootstrap_admin(payload: BootstrapRequest, response: Response):
     configured_key = os.getenv("RESTAURANT_ADMIN_BOOTSTRAP_KEY", "")
     if not configured_key or not hmac.compare_digest(payload.bootstrap_key, configured_key):
         raise HTTPException(403, "Admin setup is not enabled or the bootstrap key is invalid.")
-    if payload.role not in ROLES - {"customer"}:
-        raise HTTPException(422, "Select a valid staff role.")
-    with connect() as db:
-        exists = db.execute("SELECT 1 FROM users WHERE role IN ('super_admin','restaurant_admin') LIMIT 1").fetchone()
-    if exists:
-        raise HTTPException(409, "An administrator account has already been created.")
-    user = create_account(payload, payload.role)
+    if payload.role not in {"restaurant_admin", "restaurant_manager"}:
+        raise HTTPException(422, "Admin setup can only create an administrator account.")
+    with transaction() as db:
+        exists = db.execute(
+            "SELECT 1 FROM users WHERE role IN ('owner','super_admin','restaurant_admin','restaurant_manager') LIMIT 1"
+        ).fetchone()
+        if exists:
+            raise HTTPException(409, "An administrator account has already been created.")
+        user = insert_account(db, payload, payload.role)
+    response.set_cookie(SESSION_COOKIE, sign_session(user["id"]), httponly=True, secure=COOKIE_SECURE, samesite="lax", max_age=SESSION_LIFETIME)
+    return {"user": user}
+
+
+@app.post("/api/auth/bootstrap-owner", status_code=201)
+def bootstrap_owner(payload: BootstrapRequest, response: Response):
+    configured_key = os.getenv("RESTAURANT_OWNER_BOOTSTRAP_KEY", "")
+    if not configured_key or not hmac.compare_digest(payload.bootstrap_key, configured_key):
+        raise HTTPException(403, "Owner setup is not enabled or the bootstrap key is invalid.")
+    with transaction() as db:
+        exists = db.execute("SELECT 1 FROM users WHERE role IN ('owner','super_admin') LIMIT 1").fetchone()
+        if exists:
+            raise HTTPException(409, "An owner account has already been created.")
+        user = insert_account(db, payload, "owner")
     response.set_cookie(SESSION_COOKIE, sign_session(user["id"]), httponly=True, secure=COOKIE_SECURE, samesite="lax", max_age=SESSION_LIFETIME)
     return {"user": user}
 
@@ -615,8 +677,18 @@ def bootstrap_admin(payload: BootstrapRequest, response: Response):
 def login(payload: LoginRequest, response: Response):
     with connect() as db:
         row = db.execute("SELECT * FROM users WHERE email = ? COLLATE NOCASE", (payload.email.strip(),)).fetchone()
-    if not row or not verify_password(payload.password, row["password_hash"]):
-        raise HTTPException(401, "Email or password is incorrect.")
+    mode_roles = {
+        "customer": {"customer"},
+        "employee": EMPLOYEE_ROLES,
+        "admin": {"restaurant_admin", "restaurant_manager"},
+        "owner": {"owner", "super_admin"},
+    }
+    if (
+        not row
+        or not verify_password(payload.password, row["password_hash"])
+        or row["role"] not in mode_roles[payload.login_as]
+    ):
+        raise HTTPException(401, "Email, password, or selected login mode is incorrect.")
     response.set_cookie(SESSION_COOKIE, sign_session(row["id"]), httponly=True, secure=COOKIE_SECURE, samesite="lax", max_age=SESSION_LIFETIME)
     return {"user": {key: row[key] for key in ("id", "email", "full_name", "role")}}
 
@@ -1162,9 +1234,219 @@ def demand_forecast(user: Annotated[dict, Depends(app_admin)]):
 
 @app.get("/api/admin/employees")
 def list_employees(user: Annotated[dict, Depends(require_roles(*ADMIN_ROLES, "hr_manager"))]):
+    month = datetime.now(timezone.utc).strftime("%Y-%m")
     with connect() as db:
-        employees = [dict(row) for row in db.execute("SELECT id,employee_code,name,role,department,active FROM employees ORDER BY name").fetchall()]
+        employees = [
+            dict(row)
+            for row in db.execute(
+                """SELECT e.id,e.employee_code,e.name,e.email,e.phone,e.role,e.department,e.salary,
+                e.joined_on,e.employment_type,e.active,e.user_id,
+                ROUND(COALESCE((SELECT SUM(w.minutes_worked) FROM work_sessions w
+                    WHERE w.employee_id=e.id AND substr(w.clock_in,1,7)=?),0)/60.0,2) AS hours_this_month
+                FROM employees e ORDER BY e.name""",
+                (month,),
+            ).fetchall()
+        ]
     return {"employees": employees}
+
+
+class EmployeeCreateInput(BaseModel):
+    employee_code: str = Field(min_length=2, max_length=30)
+    name: str = Field(min_length=2, max_length=100)
+    email: str = Field(min_length=5, max_length=254)
+    password: str = Field(min_length=10, max_length=128)
+    role: Literal[
+        "employee", "receptionist", "chef", "kitchen_staff", "waiter",
+        "cashier", "inventory_manager", "hr_manager",
+    ]
+    department: str = Field(min_length=2, max_length=60)
+    salary: float = Field(ge=0, le=10000000)
+    phone: str = Field(default="", max_length=30)
+    employment_type: Literal["Full-time", "Part-time", "Contract"] = "Full-time"
+
+
+@app.post("/api/admin/employees", status_code=201)
+def create_employee(payload: EmployeeCreateInput, user: Annotated[dict, Depends(app_admin)]):
+    email = payload.email.strip().lower()
+    if "@" not in email:
+        raise HTTPException(422, "Enter a valid employee email address.")
+    joined_on = datetime.now(timezone.utc).date().isoformat()
+    try:
+        with transaction() as db:
+            account = db.execute(
+                "INSERT INTO users(email,password_hash,full_name,role,created_at) VALUES(?,?,?,?,?)",
+                (email, hash_password(payload.password), payload.name.strip(), payload.role, now_iso()),
+            )
+            employee = db.execute(
+                """INSERT INTO employees(employee_code,name,role,department,salary,user_id,email,phone,joined_on,employment_type)
+                VALUES(?,?,?,?,?,?,?,?,?,?)""",
+                (
+                    payload.employee_code.strip(), payload.name.strip(), payload.role,
+                    payload.department.strip(), payload.salary, account.lastrowid, email,
+                    payload.phone.strip(), joined_on, payload.employment_type,
+                ),
+            )
+    except sqlite3.IntegrityError as exc:
+        raise HTTPException(409, "That email or employee ID is already in use.") from exc
+    return {"id": employee.lastrowid, "user_id": account.lastrowid, "joined_on": joined_on}
+
+
+@app.get("/api/employees/me")
+def employee_profile(user: Annotated[dict, Depends(require_roles(*EMPLOYEE_ROLES))]):
+    month = datetime.now(timezone.utc).strftime("%Y-%m")
+    with connect() as db:
+        row = db.execute(
+            """SELECT e.id,e.employee_code,e.name,e.email,e.phone,e.role,e.department,e.salary,
+            e.joined_on,e.employment_type,e.active,
+            ROUND(COALESCE((SELECT SUM(w.minutes_worked) FROM work_sessions w
+                WHERE w.employee_id=e.id AND substr(w.clock_in,1,7)=?),0)/60.0,2) AS hours_this_month
+            FROM employees e WHERE e.user_id=?""",
+            (month, user["id"]),
+        ).fetchone()
+    if not row:
+        raise HTTPException(404, "Your employee profile is not linked. Please contact an administrator.")
+    return {"employee": dict(row)}
+
+
+@app.get("/api/employees/me/work")
+def employee_work_history(user: Annotated[dict, Depends(require_roles(*EMPLOYEE_ROLES))]):
+    with connect() as db:
+        employee = db.execute("SELECT id FROM employees WHERE user_id=?", (user["id"],)).fetchone()
+        if not employee:
+            raise HTTPException(404, "Your employee profile is not linked. Please contact an administrator.")
+        sessions = [
+            dict(row)
+            for row in db.execute(
+                """SELECT id,clock_in,clock_out,minutes_worked,adjustment_note
+                FROM work_sessions WHERE employee_id=? ORDER BY id DESC LIMIT 100""",
+                (employee["id"],),
+            ).fetchall()
+        ]
+    active = next((session for session in sessions if session["clock_out"] is None), None)
+    hours_total = round(sum(session["minutes_worked"] for session in sessions) / 60, 2)
+    return {"sessions": sessions, "active_session": active, "hours_in_recent_sessions": hours_total}
+
+
+@app.post("/api/employees/me/clock-in", status_code=201)
+def employee_clock_in(user: Annotated[dict, Depends(require_roles(*EMPLOYEE_ROLES))]):
+    with transaction() as db:
+        employee = db.execute(
+            "SELECT id,active FROM employees WHERE user_id=?", (user["id"],)
+        ).fetchone()
+        if not employee or not employee["active"]:
+            raise HTTPException(403, "Your active employee profile could not be found.")
+        active = db.execute(
+            "SELECT id FROM work_sessions WHERE employee_id=? AND clock_out IS NULL LIMIT 1",
+            (employee["id"],),
+        ).fetchone()
+        if active:
+            raise HTTPException(409, "You are already clocked in.")
+        clock_in = now_iso()
+        cursor = db.execute(
+            "INSERT INTO work_sessions(employee_id,clock_in,created_at) VALUES(?,?,?)",
+            (employee["id"], clock_in, clock_in),
+        )
+    return {"session_id": cursor.lastrowid, "clock_in": clock_in}
+
+
+@app.post("/api/employees/me/clock-out")
+def employee_clock_out(user: Annotated[dict, Depends(require_roles(*EMPLOYEE_ROLES))]):
+    with transaction() as db:
+        employee = db.execute(
+            "SELECT id FROM employees WHERE user_id=?", (user["id"],)
+        ).fetchone()
+        if not employee:
+            raise HTTPException(404, "Your employee profile is not linked.")
+        active = db.execute(
+            """SELECT id,clock_in FROM work_sessions
+            WHERE employee_id=? AND clock_out IS NULL ORDER BY id DESC LIMIT 1""",
+            (employee["id"],),
+        ).fetchone()
+        if not active:
+            raise HTTPException(409, "You are not currently clocked in.")
+        clock_out = datetime.now(timezone.utc)
+        clock_in = datetime.fromisoformat(active["clock_in"])
+        minutes = max(1, int((clock_out - clock_in).total_seconds() // 60))
+        db.execute(
+            "UPDATE work_sessions SET clock_out=?,minutes_worked=? WHERE id=?",
+            (clock_out.isoformat(timespec="seconds"), minutes, active["id"]),
+        )
+    return {"session_id": active["id"], "clock_out": clock_out.isoformat(timespec="seconds"), "minutes_worked": minutes}
+
+
+@app.get("/api/admin/work-sessions")
+def admin_work_sessions(
+    user: Annotated[dict, Depends(app_admin)],
+    employee_id: int | None = None,
+):
+    query = """SELECT w.id,w.employee_id,e.employee_code,e.name,w.clock_in,w.clock_out,
+        w.minutes_worked,w.adjustment_note,w.adjusted_by
+        FROM work_sessions w JOIN employees e ON e.id=w.employee_id"""
+    params: tuple = ()
+    if employee_id is not None:
+        query += " WHERE w.employee_id=?"
+        params = (employee_id,)
+    query += " ORDER BY w.id DESC LIMIT 200"
+    with connect() as db:
+        sessions = [dict(row) for row in db.execute(query, params).fetchall()]
+    for session in sessions:
+        session["hours_worked"] = round(session["minutes_worked"] / 60, 2)
+    return {"sessions": sessions}
+
+
+class SalaryUpdate(BaseModel):
+    salary: float = Field(ge=0, le=10000000)
+    reason: str = Field(min_length=3, max_length=250)
+
+
+@app.patch("/api/admin/employees/{employee_id}/salary")
+def update_employee_salary(
+    employee_id: int,
+    payload: SalaryUpdate,
+    user: Annotated[dict, Depends(app_admin)],
+):
+    with transaction() as db:
+        employee = db.execute("SELECT salary FROM employees WHERE id=?", (employee_id,)).fetchone()
+        if not employee:
+            raise HTTPException(404, "Employee not found.")
+        db.execute(
+            """INSERT INTO employee_salary_history
+            (employee_id,previous_salary,new_salary,reason,changed_by,changed_at)
+            VALUES(?,?,?,?,?,?)""",
+            (employee_id, employee["salary"], payload.salary, payload.reason.strip(), user["id"], now_iso()),
+        )
+        db.execute("UPDATE employees SET salary=? WHERE id=?", (payload.salary, employee_id))
+    return {"employee_id": employee_id, "salary": payload.salary}
+
+
+class HoursAdjustment(BaseModel):
+    hours: float = Field(gt=0, le=24)
+    reason: str = Field(min_length=3, max_length=250)
+
+
+@app.patch("/api/admin/work-sessions/{session_id}")
+def adjust_work_session(
+    session_id: int,
+    payload: HoursAdjustment,
+    user: Annotated[dict, Depends(app_admin)],
+):
+    minutes = round(payload.hours * 60)
+    with transaction() as db:
+        session = db.execute(
+            "SELECT clock_in,clock_out FROM work_sessions WHERE id=?", (session_id,)
+        ).fetchone()
+        if not session:
+            raise HTTPException(404, "Work session not found.")
+        if not session["clock_out"]:
+            raise HTTPException(409, "Clock out the employee before adjusting this work session.")
+        clock_in = datetime.fromisoformat(session["clock_in"])
+        adjusted_clock_out = clock_in + timedelta(minutes=minutes)
+        db.execute(
+            """UPDATE work_sessions SET clock_out=?,minutes_worked=?,adjustment_note=?,adjusted_by=?
+            WHERE id=?""",
+            (adjusted_clock_out.isoformat(timespec="seconds"), minutes, payload.reason.strip(), user["id"], session_id),
+        )
+    return {"session_id": session_id, "hours_worked": round(minutes / 60, 2)}
 
 
 class ExpenseInput(BaseModel):
