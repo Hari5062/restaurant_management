@@ -20,36 +20,41 @@ Open [http://127.0.0.1:8000](http://127.0.0.1:8000). The API health check is `/a
 
 The application creates `restaurant.db` and seeds sample menu, table, employee, ingredient, and coupon data on startup. Set `RESTAURANT_DB_PATH` to use another SQLite file. Nutrition values are estimates per serving and are not medical advice.
 
-### Create the first restaurant administrator
+### Set up administrator and owner accounts
 
-Set a private one-time bootstrap key before starting the server:
+Set private, one-time bootstrap keys before starting the server. Admin and owner setup each work only until the first account of that type is created:
 
 ```sh
 export RESTAURANT_ADMIN_BOOTSTRAP_KEY='choose-a-long-private-value'
+export RESTAURANT_OWNER_BOOTSTRAP_KEY='choose-a-different-long-private-value'
 export RESTAURANT_SESSION_SECRET='choose-another-long-random-value'
 uvicorn main_code:app --reload
 ```
 
-In the website, choose **Sign in → Set up the restaurant administrator** and enter the bootstrap key. The server allows this only until an administrator exists. Customer registration is open; staff roles cannot be assigned through customer registration. Use HTTPS and set `COOKIE_SECURE=true` when deploying behind TLS. Do not use the development session-secret fallback in production.
+In the website, choose **Sign in → Set up administrator** or **Set up owner account** and enter the matching bootstrap key. Keep these keys private and configure them as server environment variables (including Render) rather than putting them in source control. The owner role has master access; administrators can manage day-to-day operations and staff. Customer registration is open, but staff accounts must be created by an administrator or owner. Use HTTPS and set `COOKIE_SECURE=true` when deploying behind TLS. Do not use the development session-secret fallback in production.
 
 ## Included workflows
 
 - Customer registration, sign-in/out, signed HTTP-only session cookies, and role-checked API access.
 - Searchable sample menu with ingredient, allergen and nutrition details; dietary filters, sorting, preference-based recommendations, comparison, and ingredient exclusions.
+- Nine Indian dishes across Breakfast, Lunch and Dinner, with working meal-category filters and recipe-linked stock usage.
 - Transactional table reservations with seating-capacity and overlapping-booking checks.
 - Server-priced orders with coupon validation, estimated tax/delivery charges, order status history, ingredient stock checks, and idempotent status transitions. Eligible order cancellation restores recipe stock once.
 - Persistent weekly meal planning, order history, customer feedback eligibility checks, and a responsive cart.
+- Employee accounts with role-specific sign-in, personal employment details, clock-in/out, and work-session history.
+- Admin/owner tools to create staff accounts, view monthly hours and salaries, correct closed work sessions, and record salary changes.
 - Admin dashboard backed by database totals, kitchen queue updates, stock adjustments, menu creation, expense entry, a daily close summary, and transparent historical demand/wait estimates.
 - A sample 3D room and live table status sourced from the reservation API; clicking an available table selects it for a booking.
 
 ## API groups
 
-- `/api/auth/*` — registration, login, logout, current user, one-time admin bootstrap.
+- `/api/auth/*` — customer registration, role-specific login, logout, current user, one-time admin and owner bootstrap.
 - `/api/menu*`, `/api/recommendations` — menu discovery and rule-based meal suggestions.
 - `/api/tables`, `/api/reservations/*` — availability and reservations.
 - `/api/orders*`, `/api/reviews` — ordering, kitchen status, order history and verified reviews.
 - `/api/meal-plan*` — customer-owned weekly meal plans.
 - `/api/inventory*` — role-protected inventory reads and stock adjustments.
+- `/api/employees/*` — employee-owned employment details, work history, and clock-in/out.
 - `/api/admin/*` — operational dashboard, menu management, forecasts, employee summary, expenses and daily close.
 
 ## Demo limitations
