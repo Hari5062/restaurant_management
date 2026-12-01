@@ -229,6 +229,69 @@ MENU_SEED = [
         "dietary": ["Vegan", "Vegetarian", "Dairy-free", "High protein"], "portion": "350 g", "prep": 16, "image": "🍜", "recipe": [["Soba noodles", 0.12], ["Edamame", 0.08], ["Cabbage", 0.04]],
         "optional": ["Sesame"],
     },
+    {
+        "name": "Masala Dosa with Sambar", "category": "Breakfast", "description": "A crisp South Indian dosa filled with gently spiced potato, served with sambar and coconut chutney.",
+        "price": 190, "calories": 420, "protein": 12, "carbs": 66, "fat": 11, "satFat": 2, "fibre": 8, "sugar": 6, "sodium": 650,
+        "ingredients": ["Dosa batter", "Potato", "Sambar lentils", "Coconut", "Curry leaves", "Mustard seeds"], "allergens": [],
+        "dietary": ["Vegan", "Vegetarian", "Dairy-free"], "portion": "2 dosas · 360 g", "prep": 20, "image": "🥞",
+        "recipe": [["Dosa batter", 0.18], ["Potato", 0.08], ["Sambar lentils", 0.07], ["Coconut", 0.02]], "optional": [],
+    },
+    {
+        "name": "Idli & Sambar", "category": "Breakfast", "description": "Soft steamed South Indian rice cakes with lentil sambar and fresh coconut chutney.",
+        "price": 160, "calories": 300, "protein": 10, "carbs": 62, "fat": 3, "satFat": 1, "fibre": 6, "sugar": 4, "sodium": 560,
+        "ingredients": ["Idli batter", "Sambar lentils", "Coconut", "Coriander", "Curry leaves"], "allergens": [],
+        "dietary": ["Vegan", "Vegetarian", "Dairy-free"], "portion": "3 idlis · 300 g", "prep": 16, "image": "🍚",
+        "recipe": [["Idli batter", 0.2], ["Sambar lentils", 0.07], ["Coconut", 0.02]], "optional": [],
+    },
+    {
+        "name": "Aloo Paratha & Curd", "category": "Breakfast", "description": "North Indian whole-wheat flatbread stuffed with spiced potato, served with cool curd.",
+        "price": 210, "calories": 440, "protein": 11, "carbs": 62, "fat": 16, "satFat": 6, "fibre": 7, "sugar": 6, "sodium": 620,
+        "ingredients": ["Whole-wheat flour", "Potato", "Yogurt", "Ghee", "Cumin", "Coriander"], "allergens": ["Wheat", "Gluten", "Milk"],
+        "dietary": ["Vegetarian"], "portion": "2 parathas · 320 g", "prep": 19, "image": "🫓",
+        "recipe": [["Whole-wheat flour", 0.1], ["Potato", 0.1], ["Yogurt", 0.05], ["Ghee", 0.01]], "optional": [],
+    },
+    {
+        "name": "Rajma Chawal", "category": "Lunch", "description": "A comforting North Indian kidney bean curry with steamed rice, tomato and warming spices.",
+        "price": 260, "calories": 490, "protein": 18, "carbs": 80, "fat": 12, "satFat": 2, "fibre": 13, "sugar": 6, "sodium": 670,
+        "ingredients": ["Kidney beans", "Brown rice", "Tomato", "Onion", "Ginger", "Cumin"], "allergens": [],
+        "dietary": ["Vegan", "Vegetarian", "Dairy-free", "High fibre"], "portion": "420 g", "prep": 24, "image": "🍛",
+        "recipe": [["Kidney beans", 0.13], ["Brown rice", 0.12], ["Tomato", 0.05]], "optional": [],
+    },
+    {
+        "name": "Paneer Tikka Thali", "category": "Lunch", "description": "Char-grilled North Indian paneer, basmati rice, whole-wheat roti, salad and mint yogurt.",
+        "price": 330, "calories": 580, "protein": 29, "carbs": 68, "fat": 22, "satFat": 11, "fibre": 9, "sugar": 10, "sodium": 780,
+        "ingredients": ["Paneer", "Basmati rice", "Whole-wheat flour", "Yogurt", "Bell pepper", "Mint"], "allergens": ["Milk", "Wheat", "Gluten"],
+        "dietary": ["Vegetarian", "High protein"], "portion": "450 g", "prep": 25, "image": "🍽️",
+        "recipe": [["Paneer", 0.13], ["Basmati rice", 0.1], ["Whole-wheat flour", 0.07], ["Yogurt", 0.04]], "optional": [],
+    },
+    {
+        "name": "Vegetable Biryani & Raita", "category": "Lunch", "description": "Fragrant Indian basmati biryani layered with seasonal vegetables and a cooling yogurt raita.",
+        "price": 285, "calories": 540, "protein": 14, "carbs": 82, "fat": 15, "satFat": 4, "fibre": 8, "sugar": 9, "sodium": 720,
+        "ingredients": ["Basmati rice", "Mixed vegetables", "Yogurt", "Mint", "Ginger", "Whole spices"], "allergens": ["Milk"],
+        "dietary": ["Vegetarian"], "portion": "420 g", "prep": 26, "image": "🍲",
+        "recipe": [["Basmati rice", 0.14], ["Mixed vegetables", 0.12], ["Yogurt", 0.05]], "optional": [],
+    },
+    {
+        "name": "Palak Paneer with Roti", "category": "Dinner", "description": "North Indian paneer and spinach curry with two soft whole-wheat rotis.",
+        "price": 295, "calories": 520, "protein": 27, "carbs": 53, "fat": 21, "satFat": 10, "fibre": 9, "sugar": 8, "sodium": 720,
+        "ingredients": ["Paneer", "Spinach", "Whole-wheat flour", "Cream", "Tomato", "Ginger"], "allergens": ["Milk", "Wheat", "Gluten"],
+        "dietary": ["Vegetarian", "High protein"], "portion": "420 g", "prep": 24, "image": "🥘",
+        "recipe": [["Paneer", 0.12], ["Spinach", 0.08], ["Whole-wheat flour", 0.06], ["Cream", 0.02]], "optional": [],
+    },
+    {
+        "name": "Chicken Tikka Masala & Rice", "category": "Dinner", "description": "Tandoor-style chicken in a gently spiced tomato-yogurt gravy with basmati rice.",
+        "price": 365, "calories": 640, "protein": 43, "carbs": 65, "fat": 22, "satFat": 8, "fibre": 5, "sugar": 10, "sodium": 860,
+        "ingredients": ["Chicken", "Yogurt", "Basmati rice", "Tomato", "Cream", "Ginger"], "allergens": ["Milk"],
+        "dietary": ["High protein"], "portion": "450 g", "prep": 28, "image": "🍗",
+        "recipe": [["Chicken", 0.16], ["Yogurt", 0.05], ["Basmati rice", 0.12], ["Tomato", 0.06], ["Cream", 0.02]], "optional": [],
+    },
+    {
+        "name": "Dal Makhani & Jeera Rice", "category": "Dinner", "description": "Slow-simmered North Indian black lentils and kidney beans finished with cream, served with cumin rice.",
+        "price": 275, "calories": 590, "protein": 20, "carbs": 82, "fat": 20, "satFat": 9, "fibre": 15, "sugar": 8, "sodium": 760,
+        "ingredients": ["Black lentils", "Kidney beans", "Brown rice", "Cream", "Butter", "Tomato", "Cumin"], "allergens": ["Milk"],
+        "dietary": ["Vegetarian", "High fibre"], "portion": "430 g", "prep": 30, "image": "🍲",
+        "recipe": [["Black lentils", 0.12], ["Kidney beans", 0.04], ["Brown rice", 0.12], ["Cream", 0.02]], "optional": [],
+    },
 ]
 
 INGREDIENT_SEED = [
@@ -255,6 +318,19 @@ INGREDIENT_SEED = [
     ("Kefir", 5.0, "litre", 180, 1, "Green Valley Dairy"),
     ("Soba noodles", 7.0, "kg", 240, 2, "Harvest Foods"),
     ("Edamame", 5.0, "kg", 270, 1, "Harvest Foods"),
+    ("Dosa batter", 12.0, "kg", 85, 2, "South Spice Mill"),
+    ("Idli batter", 10.0, "kg", 80, 2, "South Spice Mill"),
+    ("Potato", 20.0, "kg", 35, 5, "Fresh Basket"),
+    ("Sambar lentils", 8.0, "kg", 125, 2, "Harvest Foods"),
+    ("Coconut", 5.0, "kg", 140, 1, "Fresh Basket"),
+    ("Yogurt", 10.0, "kg", 90, 2, "Green Valley Dairy"),
+    ("Ghee", 4.0, "litre", 590, 1, "Green Valley Dairy"),
+    ("Kidney beans", 9.0, "kg", 180, 2, "Harvest Foods"),
+    ("Tomato", 10.0, "kg", 55, 3, "Fresh Basket"),
+    ("Basmati rice", 20.0, "kg", 190, 5, "Harvest Foods"),
+    ("Mixed vegetables", 12.0, "kg", 95, 3, "Fresh Basket"),
+    ("Black lentils", 8.0, "kg", 170, 2, "Harvest Foods"),
+    ("Cream", 5.0, "litre", 240, 1, "Green Valley Dairy"),
 ]
 
 
@@ -416,19 +492,25 @@ def initialize_database() -> None:
                 created_by INTEGER REFERENCES users(id)
             );
         """)
-        if db.execute("SELECT COUNT(*) FROM menu_items").fetchone()[0] == 0:
-            for item in MENU_SEED:
-                db.execute(
-                    """INSERT INTO menu_items
-                    (name,category,description,price,nutrition,ingredients,allergens,dietary,portion,prep,image,recipe,optional_ingredients)
-                    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",
-                    (
-                        item["name"], item["category"], item["description"], item["price"],
-                        json.dumps({key: item[key] for key in ("calories", "protein", "carbs", "fat", "satFat", "fibre", "sugar", "sodium")}),
-                        json.dumps(item["ingredients"]), json.dumps(item["allergens"]), json.dumps(item["dietary"]),
-                        item["portion"], item["prep"], item["image"], json.dumps(item["recipe"]), json.dumps(item["optional"]),
-                    ),
-                )
+        existing_menu_names = {
+            row["name"].casefold()
+            for row in db.execute("SELECT name FROM menu_items").fetchall()
+        }
+        for item in MENU_SEED:
+            if item["name"].casefold() in existing_menu_names:
+                continue
+            db.execute(
+                """INSERT INTO menu_items
+                (name,category,description,price,nutrition,ingredients,allergens,dietary,portion,prep,image,recipe,optional_ingredients)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                (
+                    item["name"], item["category"], item["description"], item["price"],
+                    json.dumps({key: item[key] for key in ("calories", "protein", "carbs", "fat", "satFat", "fibre", "sugar", "sodium")}),
+                    json.dumps(item["ingredients"]), json.dumps(item["allergens"]), json.dumps(item["dietary"]),
+                    item["portion"], item["prep"], item["image"], json.dumps(item["recipe"]), json.dumps(item["optional"]),
+                ),
+            )
+            existing_menu_names.add(item["name"].casefold())
         if db.execute("SELECT COUNT(*) FROM restaurant_tables").fetchone()[0] == 0:
             for label, zone, seats in (
                 ("A1", "Garden", 2), ("A2", "Garden", 4), ("A3", "Garden", 4),
@@ -436,13 +518,13 @@ def initialize_database() -> None:
                 ("D1", "Terrace", 4), ("D2", "Terrace", 2),
             ):
                 db.execute("INSERT INTO restaurant_tables(label,zone,seats) VALUES(?,?,?)", (label, zone, seats))
-        if db.execute("SELECT COUNT(*) FROM inventory").fetchone()[0] == 0:
-            expiry = (datetime.now(timezone.utc).date() + timedelta(days=14)).isoformat()
-            for name, quantity, unit, price, minimum, supplier in INGREDIENT_SEED:
-                db.execute(
-                    "INSERT INTO inventory(name,quantity,unit,purchase_price,min_quantity,expires_on,supplier) VALUES(?,?,?,?,?,?,?)",
-                    (name, quantity, unit, price, minimum, expiry, supplier),
-                )
+        expiry = (datetime.now(timezone.utc).date() + timedelta(days=14)).isoformat()
+        for name, quantity, unit, price, minimum, supplier in INGREDIENT_SEED:
+            db.execute(
+                """INSERT OR IGNORE INTO inventory
+                (name,quantity,unit,purchase_price,min_quantity,expires_on,supplier) VALUES(?,?,?,?,?,?,?)""",
+                (name, quantity, unit, price, minimum, expiry, supplier),
+            )
         db.execute(
             "INSERT OR IGNORE INTO coupons(code,discount_percent,expires_on) VALUES('WELCOME10',10,?)",
             ((datetime.now(timezone.utc).date() + timedelta(days=365)).isoformat(),),
