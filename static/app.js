@@ -1,5 +1,6 @@
 const state = {
   menu: [],
+  adminMenu: [],
   cart: JSON.parse(localStorage.getItem("gg-cart") || "[]"),
   user: null,
   activeDiet: "",
@@ -49,6 +50,8 @@ const FOOD_PHOTO_URLS = {
 let scrollRevealObserver;
 
 function photoFor(item) {
+  const uploaded = String(item?.image || "");
+  if (/^\/uploads\/[a-f0-9]{32}\.(png|jpg|webp)$/i.test(uploaded)) return uploaded;
   const name = String(item?.name || "").toLowerCase();
   const photoUrl = FOOD_PHOTO_URLS[name];
   const id = FOOD_PHOTOS[name];
@@ -60,7 +63,8 @@ function foodPhotoMarkup(item, imageClass, fallbackClass) {
   const image = photo
     ? `<img class="${imageClass}" src="${safe(photo)}" alt="${safe(item.name)}" loading="lazy" decoding="async">`
     : "";
-  return `${image}<span class="photo-fallback ${fallbackClass}" role="img" aria-label="${safe(item.name)}"${photo ? " hidden" : ""}>${safe(item.image || "🍽️")}</span>`;
+  const fallback = String(item?.image || "").startsWith("/uploads/") ? "🍽️" : item.image || "🍽️";
+  return `${image}<span class="photo-fallback ${fallbackClass}" role="img" aria-label="${safe(item.name)}"${photo ? " hidden" : ""}>${safe(fallback)}</span>`;
 }
 
 function bindFoodPhotoFallbacks(root = document) {
@@ -136,10 +140,14 @@ function initializeScrollDepth() {
 }
 
 async function api(url, options = {}) {
+  const headers = {
+    ...(typeof FormData !== "undefined" && options.body instanceof FormData ? {} : { "Content-Type": "application/json" }),
+    ...(options.headers || {}),
+  };
   const response = await fetch(url, {
     credentials: "same-origin",
-    headers: { "Content-Type": "application/json", ...(options.headers || {}) },
     ...options,
+    headers,
   });
   const data = response.status === 204 ? {} : await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(data.detail || data.message || `Request failed (${response.status})`);
@@ -496,24 +504,28 @@ async function loadCustomerAccount() {
 
 async function loadAdminDashboard() {
   try {
-    const [dashboard, inventory, employees, demand] = await Promise.all([
-      api("/api/admin/dashboard"), api("/api/inventory"), api("/api/admin/employees"), api("/api/admin/forecast"),
+    const [dashboard, inventory, employees, demand, menuData] = await Promise.all([
+      api("/api/admin/dashboard"), api("/api/inventory"), api("/api/admin/employees"),
+      api("/api/admin/forecast"), api("/api/menu"),
     ]);
+    state.adminMenu = menuData.items;
     $("#account-content").innerHTML = `
       <div class="admin-section"><h3>Today at a glance</h3><div class="admin-grid">
         ${Object.entries({"Orders today":dashboard.stats.orders_today,"Revenue today":money(dashboard.stats.revenue_today),"Revenue this month":money(dashboard.stats.revenue_month),"Open orders":dashboard.stats.open_orders,"Reservations":dashboard.stats.active_reservations,"Customers":dashboard.stats.customers,"Team members":dashboard.stats.employees,"Low-stock items":dashboard.stats.low_stock}).map(([label,value]) => `<div class="stat-card"><strong>${safe(value)}</strong><small>${label}</small></div>`).join("")}
       </div></div>
       <div class="admin-section"><h3>Kitchen queue</h3><div class="admin-list">${dashboard.recent_orders.length ? dashboard.recent_orders.map((order) => `<div class="admin-list-row"><span>${safe(order.reference)} · ${safe(order.status)}</span><span>${money(order.total)} ${["placed","confirmed","preparing","ready"].includes(order.status) ? `<button data-admin-order="${order.reference}">Advance</button>` : ""}</span></div>`).join("") : "<p>New orders will show here.</p>"}</div></div>
       <div class="admin-section"><h3>Stock watch</h3><div class="admin-list">${inventory.items.filter((item) => item.low_stock || item.expiring_soon).slice(0,6).map((item) => `<div class="admin-list-row"><span>${safe(item.name)} · ${item.quantity} ${safe(item.unit)}${item.low_stock ? " · Low" : ""}${item.expiring_soon ? " · Expiring" : ""}</span><button data-stock-id="${item.id}" data-stock-name="${safe(item.name)}">Adjust</button></div>`).join("") || "<p>Nothing needs attention right now.</p>"}</div></div>
+      <div class="admin-section"><h3>Menu dishes</h3><div class="admin-list">${state.adminMenu.map((item) => `<div class="admin-list-row"><span>${safe(item.name)} · ${safe(item.category)}<br><small>${money(item.price)} · ${item.nutrition.calories} kcal*</small></span><button data-edit-dish="${item.id}">Edit</button></div>`).join("") || "<p>No available dishes yet.</p>"}</div></div>
       <div class="admin-section"><h3>Demand outlook · next 7 days</h3><div class="admin-list">${demand.demand.slice(0,5).map((item) => `<div class="admin-list-row"><span>${safe(item.name)} <small>(${item.sold_last_28_days} sold in 28 days)</small></span><strong>${item.suggested_next_7_days} suggested</strong></div>`).join("")}</div><p>${safe(demand.note)}</p><p>Estimated wait: ${demand.waiting_minutes} min · ${demand.pending_orders} open orders · ${demand.active_kitchen_staff} kitchen staff</p></div>
       <div class="admin-section"><h3>Team · salary & hours this month</h3><div class="admin-list">${employees.employees.map((employee) => `<div class="admin-list-row"><span>${safe(employee.name)} · ${safe(employee.department)}<br><small>${safe(employee.role.replaceAll("_"," "))} · ${employee.hours_this_month} hours · ${money(employee.salary)}/month</small></span><span class="card-buttons"><button data-employee-work="${employee.id}">Work log</button><button data-employee-salary="${employee.id}" data-employee-name="${safe(employee.name)}" data-salary="${employee.salary}">Salary</button></span></div>`).join("")}</div></div>
       <div class="admin-section"><h3>Quick actions</h3><div class="card-buttons"><button id="admin-add-employee">Add employee</button><button id="admin-add-dish">Add a dish</button><button id="admin-add-expense">Record expense</button><button id="admin-daily-close">Daily close report</button></div><div id="admin-action-result"></div></div>`;
     $$("[data-admin-order]").forEach((button) => button.addEventListener("click", () => advanceOrder(button.dataset.adminOrder)));
     $$("[data-stock-id]").forEach((button) => button.addEventListener("click", () => adjustStock(button.dataset.stockId, button.dataset.stockName)));
+    $$("[data-edit-dish]").forEach((button) => button.addEventListener("click", () => showMenuItemForm(button.dataset.editDish)));
     $$("[data-employee-work]").forEach((button) => button.addEventListener("click", () => showEmployeeWork(button.dataset.employeeWork)));
     $$("[data-employee-salary]").forEach((button) => button.addEventListener("click", () => showSalaryForm(button.dataset.employeeSalary, button.dataset.employeeName, button.dataset.salary)));
     $("#admin-add-employee").addEventListener("click", showAddEmployeeForm);
-    $("#admin-add-dish").addEventListener("click", showAddDishForm);
+    $("#admin-add-dish").addEventListener("click", () => showMenuItemForm());
     $("#admin-add-expense").addEventListener("click", showExpenseForm);
     $("#admin-daily-close").addEventListener("click", showDailyClose);
   } catch (error) {
@@ -617,22 +629,98 @@ function showHoursForm(sessionId, hours) {
   });
 }
 
-function showAddDishForm() {
-  $("#admin-action-result").innerHTML = `<form class="modal-form" id="dish-form"><div class="admin-form-row"><label>Dish name<input name="name" required minlength="2"></label><label>Category<input name="category" required placeholder="Mains"></label></div><label>Description<input name="description" required minlength="5"></label><div class="admin-form-row"><label>Price (₹)<input name="price" type="number" min="0" required></label><label>Portion<input name="portion" required placeholder="300 g"></label></div><div class="admin-form-row"><label>Calories<input name="calories" type="number" min="0" required></label><label>Protein (g)<input name="protein" type="number" min="0" required></label></div><label>Ingredients, separated by commas<input name="ingredients" required></label><label>Allergens, separated by commas<input name="allergens" placeholder="Milk, Sesame"></label><label>Dietary tags, separated by commas<input name="dietary" placeholder="Vegetarian, High protein"></label><button class="button button-dark">Add to menu</button></form>`;
-  $("#dish-form").addEventListener("submit", async (event) => {
+function showMenuItemForm(itemId = null) {
+  const item = itemId ? state.adminMenu.find((entry) => entry.id === Number(itemId)) : null;
+  if (itemId && !item) {
+    toast("That menu item is no longer available. Refresh the workspace and try again.", "error");
+    return;
+  }
+  const nutritionFields = [
+    ["calories", "Calories", "kcal"], ["protein", "Protein", "g"],
+    ["carbs", "Carbohydrates", "g"], ["fat", "Total fat", "g"],
+    ["satFat", "Saturated fat", "g"], ["fibre", "Fibre", "g"],
+    ["sugar", "Sugar", "g"], ["sodium", "Sodium", "mg"],
+  ];
+  const preview = item ? photoFor(item) : "";
+  const fallback = item?.image?.startsWith("/uploads/") ? "🍽️" : item?.image || "🍽️";
+  const recipe = (item?.recipe || []).map(([ingredient, amount]) => `${ingredient}: ${amount}`).join("\n");
+  $("#admin-action-result").innerHTML = `<form class="modal-form" id="dish-form">
+    <h4>${item ? `Edit dish · ${safe(item.name)}` : "Add a dish"}</h4>
+    <div class="admin-form-row"><label>Dish name<input name="name" required minlength="2" maxlength="100" value="${safe(item?.name || "")}"></label><label>Category<input name="category" required minlength="2" maxlength="60" value="${safe(item?.category || "")}" placeholder="Breakfast, Lunch, Dinner"></label></div>
+    <label>Description<textarea name="description" required minlength="5" maxlength="500">${safe(item?.description || "")}</textarea></label>
+    <div class="admin-form-row"><label>Price (₹)<input name="price" type="number" min="0" max="100000" step="0.01" required value="${item?.price ?? ""}"></label><label>Portion<input name="portion" required maxlength="50" value="${safe(item?.portion || "")}" placeholder="300 g"></label></div>
+    <label>Preparation time (minutes)<input name="prep" type="number" min="1" max="240" required value="${item?.prep ?? 15}"></label>
+    <h4>Nutrition per serving · estimates</h4>
+    <div class="admin-form-row">${nutritionFields.map(([key, label, unit]) => `<label>${label} (${unit})<input name="nutrition_${key}" type="number" min="0" step="0.1" required value="${item?.nutrition?.[key] ?? ""}"></label>`).join("")}</div>
+    <label>Ingredients, separated by commas<input name="ingredients" required value="${safe((item?.ingredients || []).join(", "))}"></label>
+    <div class="admin-form-row"><label>Allergens, separated by commas<input name="allergens" value="${safe((item?.allergens || []).join(", "))}" placeholder="Milk, Sesame"></label><label>Dietary tags, separated by commas<input name="dietary" value="${safe((item?.dietary || []).join(", "))}" placeholder="Vegetarian, High protein"></label></div>
+    <label>Recipe quantities per serving<textarea name="recipe" required placeholder="Paneer: 0.13&#10;Basmati rice: 0.10">${safe(recipe)}</textarea><small class="fine-print">One inventory ingredient per line as “ingredient: amount”. Use the inventory unit (kg, litres, or pieces); amounts must be positive.</small></label>
+    <label>Optional ingredients, separated by commas<input name="optional_ingredients" value="${safe((item?.optional_ingredients || []).join(", "))}"></label>
+    <label>Dish photo (JPEG, PNG, or WebP; up to 2 MB)<input id="dish-image-file" type="file" accept="image/jpeg,image/png,image/webp"></label>
+    <div class="menu-image-preview" id="menu-image-preview">${preview ? `<img src="${safe(preview)}" alt="Current photo for ${safe(item?.name || "new dish")}">` : `<span>${safe(fallback)}</span>`}</div>
+    <input type="hidden" name="image" value="${safe(item?.image || "🍽️")}">
+    <button type="submit" class="button button-dark">${item ? "Save dish changes" : "Add to menu"}</button>
+  </form>`;
+
+  const form = $("#dish-form");
+  const fileInput = $("#dish-image-file");
+  const imagePreview = $("#menu-image-preview");
+  let previewUrl = "";
+  fileInput.addEventListener("change", () => {
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    const file = fileInput.files[0];
+    if (!file) return;
+    previewUrl = URL.createObjectURL(file);
+    imagePreview.innerHTML = `<img src="${previewUrl}" alt="Selected dish photo preview">`;
+  });
+  form.addEventListener("submit", async (event) => {
     event.preventDefault();
-    const data = Object.fromEntries(new FormData(event.currentTarget));
-    const number = (key) => Number(data[key] || 0);
-    const payload = {
-      name: data.name, category: data.category, description: data.description, price: number("price"),
-      portion: data.portion, prep: 15, image: "🍽️", available: true, recipe: [], optional_ingredients: [],
-      nutrition: { calories: number("calories"), protein: number("protein"), carbs: 0, fat: 0, satFat: 0, fibre: 0, sugar: 0, sodium: 0 },
-      ingredients: data.ingredients.split(",").map((part) => part.trim()).filter(Boolean),
-      allergens: data.allergens.split(",").map((part) => part.trim()).filter(Boolean),
-      dietary: data.dietary.split(",").map((part) => part.trim()).filter(Boolean),
-    };
-    try { await api("/api/admin/menu", { method: "POST", body: JSON.stringify(payload) }); toast("Dish added to the menu."); updateMenu(); loadAdminDashboard(); }
-    catch (error) { toast(error.message, "error"); }
+    const data = Object.fromEntries(new FormData(form).entries());
+    const ingredients = data.ingredients.split(",").map((part) => part.trim()).filter(Boolean);
+    const splitList = (value) => value.split(",").map((part) => part.trim()).filter(Boolean);
+    const recipeLines = data.recipe.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+    const parsedRecipe = [];
+    for (const line of recipeLines) {
+      const separator = line.lastIndexOf(":");
+      const ingredient = line.slice(0, separator).trim();
+      const amount = Number(line.slice(separator + 1).trim());
+      if (separator < 1 || !ingredient || !Number.isFinite(amount) || amount <= 0) {
+        toast(`Check the recipe line “${line}”. Use ingredient: positive amount.`, "error");
+        return;
+      }
+      parsedRecipe.push([ingredient, amount]);
+    }
+    if (!ingredients.length || !parsedRecipe.length) {
+      toast("Add at least one ingredient and one recipe quantity.", "error");
+      return;
+    }
+    const submit = $("button[type=submit]", form);
+    submit.disabled = true;
+    try {
+      let image = data.image || "🍽️";
+      const selectedFile = fileInput.files[0];
+      if (selectedFile) {
+        if (selectedFile.size > 2 * 1024 * 1024) throw new Error("Menu images must be 2 MB or smaller.");
+        const upload = new FormData();
+        upload.append("file", selectedFile);
+        ({ url: image } = await api("/api/admin/menu-image", { method: "POST", body: upload }));
+      }
+      const payload = {
+        name: data.name, category: data.category, description: data.description, price: Number(data.price),
+        portion: data.portion, prep: Number(data.prep), image, available: true, recipe: parsedRecipe,
+        optional_ingredients: splitList(data.optional_ingredients),
+        nutrition: Object.fromEntries(nutritionFields.map(([key]) => [key, Number(data[`nutrition_${key}`])])),
+        ingredients, allergens: splitList(data.allergens), dietary: splitList(data.dietary),
+      };
+      const endpoint = item ? `/api/admin/menu/${item.id}` : "/api/admin/menu";
+      await api(endpoint, { method: item ? "PUT" : "POST", body: JSON.stringify(payload) });
+      toast(item ? "Dish updated." : "Dish added to the menu.");
+      updateMenu();
+      loadAdminDashboard();
+    } catch (error) {
+      toast(error.message, "error");
+      submit.disabled = false;
+    }
   });
 }
 
