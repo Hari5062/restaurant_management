@@ -32,3 +32,31 @@
 .scroll-depth-scene{position:fixed;inset:0;z-index:4;overflow:hidden;pointer-events:none;perspective:1200px;transform-style:preserve-3d}.depth-object{position:absolute;width:168px;aspect-ratio:1;border:7px solid #f5f2e9;border-radius:50%;opacity:.13;box-shadow:0 20px 50px #202a2240;mix-blend-mode:multiply;transform-style:preserve-3d;will-change:transform}.depth-object img{display:block;width:100%;height:100%;object-fit:cover;border-radius:50%}.depth-object-one{left:-63px;top:24vh}.depth-object-two{right:-73px;top:70vh;width:190px}.depth-orbit{position:absolute;width:245px;height:78px;border:1px solid #c67b4e;border-radius:50%;opacity:.16;transform-style:preserve-3d}.depth-orbit-one{left:-97px;top:23vh;transform:rotate(-25deg) rotateY(24deg)}.depth-orbit-two{right:-113px;top:71vh;width:270px;height:91px;transform:rotate(22deg) rotateX(28deg)}
 @media(max-width:760px){.scroll-depth-scene{display:none}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.scroll-depth-scene{display:none}.scroll-depth-reveal,.scroll-depth-reveal.is-visible,.food-card.scroll-depth-reveal.is-visible:hover{opacity:1;transform:none;transition:none}.menu-feature-photo{animation:none}}
+
+/* ---- 3D scroll stage ---- */
+.dish-stage{position:relative;height:430vh;background:#15100d;color:#f6ecdd}
+.stage-pin{position:sticky;top:81px;height:calc(100vh - 81px);min-height:520px;overflow:hidden;background:#15100d}
+.stage-pin::before{content:"";position:absolute;inset:0;background:radial-gradient(circle at 50% 58%,#ffb35a33,transparent 52%);pointer-events:none}
+.stage-canvas,.stage-canvas canvas,.stage-lines{position:absolute;inset:0;width:100%;height:100%;display:block}
+.stage-lines{pointer-events:none}.stage-lines line{stroke:#f0a43a;stroke-width:1;stroke-dasharray:3 4}.stage-lines circle{fill:#f0a43a}
+.stage-copy{position:absolute;left:5%;z-index:2;max-width:min(470px,44%);transition:opacity .45s,transform .45s}
+.copy-intro{top:50%;transform:translateY(-50%)}
+.copy-intro h1{font:600 clamp(38px,5.4vw,76px)/1.02 var(--serif);margin:0 0 18px}
+.stage-copy p{color:#dccfbd;font-size:14px;max-width:38ch;margin:0 0 22px}
+.copy-end{top:50%;left:auto;right:5%;transform:translateY(-40%);opacity:0;pointer-events:none;text-align:right}
+.copy-end h2{font:600 clamp(34px,4.4vw,60px)/1.05 var(--serif);margin:0 0 14px}.copy-end p{margin-left:auto}
+.dish-stage:not([data-phase="0"]) .copy-intro{opacity:0;transform:translateY(-58%);pointer-events:none}
+.dish-stage[data-phase="2"] .copy-end{opacity:1;pointer-events:auto;transform:translateY(-50%)}
+.button-saffron{background:#f0a43a;color:#1d130c}.button-saffron:hover{background:#ffb94f}
+.button-ghost{border-color:#f6ecdd66;color:#f6ecdd}.button-ghost:hover{border-color:#f6ecdd}
+.hero-actions{display:flex;gap:10px;flex-wrap:wrap}
+.callout{position:absolute;left:0;top:0;z-index:2;width:min(240px,38vw);opacity:0;padding:11px 14px;border:1px solid #f0a43a66;border-radius:4px;background:#1b130fcc;backdrop-filter:blur(6px);pointer-events:none}
+.callout strong{display:block;font:600 24px/1.1 var(--serif);color:#f0a43a}.callout span{display:block;font-size:11px;color:#dccfbd;margin-top:3px}
+.stage-hint{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);font-size:11px;color:#dccfbd;z-index:2;transition:opacity .3s}
+.dish-stage:not([data-phase="0"]) .stage-hint{opacity:0}
+.stage-fallback{display:none;position:absolute;inset:0;z-index:3;place-content:center;justify-items:center;text-align:center;padding:30px}
+.stage-fallback span{font-size:72px}
+.dish-stage.no-webgl{height:auto}.dish-stage.no-webgl .stage-pin{position:relative;top:0}
+.dish-stage.no-webgl .stage-fallback{display:grid}.dish-stage.no-webgl .callout,.dish-stage.no-webgl .stage-hint,.dish-stage.no-webgl .copy-end{display:none}
+@media(max-width:760px){.dish-stage{height:380vh}.stage-pin{top:68px;height:calc(100vh - 68px)}.stage-copy{max-width:90%;left:6%}.copy-intro{top:14%;transform:none}.dish-stage:not([data-phase="0"]) .copy-intro{transform:translateY(-20px)}.copy-end{right:6%;top:auto;bottom:12%;transform:none}.dish-stage[data-phase="2"] .copy-end{transform:none}.callout{width:min(150px,40vw);padding:8px 10px}.callout strong{font-size:18px}.callout span{font-size:9px}}
+@media(prefers-reduced-motion:reduce){.stage-copy{transition:none}}
