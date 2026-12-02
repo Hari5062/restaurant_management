@@ -23,7 +23,6 @@ const safe = (value = "") => String(value).replace(/[&<>"']/g, (char) => ({
 }[char]));
 const today = () => new Date().toISOString().slice(0, 10);
 const unsplashPhoto = (id) => `https://images.unsplash.com/${id}?auto=format&fit=crop&w=960&q=82`;
-const DEFAULT_FOOD_PHOTO = unsplashPhoto("photo-1546069901-ba9599a7e63c");
 const FOOD_PHOTOS = {
   "garden paneer bowl": "photo-1546069901-ba9599a7e63c",
   "citrus chickpea salad": "photo-1512621776951-a57141f2eefd",
@@ -31,42 +30,37 @@ const FOOD_PHOTOS = {
   "lemon herb chicken": "photo-1532550907401-a500c9a57435",
   "miso mushroom rice": "photo-1512058564366-18510be2db19",
   "avocado egg toast": "photo-1525351484163-7529414344d8",
-  "berry oat jar": "photo-1517673132405-a56a62b18caf",
+  "berry oat jar": "photo-1756457168443-45c3680fc62e",
   "cocoa date bites": "photo-1606313564200-e75d5e30476c",
   "mango kefir smoothie": "photo-1505252585461-04db1eb84625",
   "sesame soba crunch": "photo-1569718212165-3a8278d5f624",
-  "masala dosa with sambar": "photo-1630383249896-424e482df921",
+  "masala dosa with sambar": "photo-1791209135209-5fe1e8295b47",
   "idli & sambar": "photo-1589301760014-d929f3979dbc",
-  "aloo paratha & curd": "photo-1626074353765-517a681e40be",
-  "rajma chawal": "photo-1546833999-b9f581a1996d",
-  "paneer tikka thali": "photo-1567188040759-fb8a883dc6d8",
-  "vegetable biryani & raita": "photo-1563379091339-03246963d51a",
-  "palak paneer with roti": "photo-1631452180519-c014fe946bc7",
+  "aloo paratha & curd": "photo-1683533743190-89c9b19f9ea6",
   "chicken tikka masala & rice": "photo-1603894584373-5ac82b2ae398",
   "dal makhani & jeera rice": "photo-1585937421612-70a008356fbe",
 };
-const CATEGORY_PHOTOS = {
-  breakfast: "photo-1525351484163-7529414344d8",
-  lunch: "photo-1563379091339-03246963d51a",
-  dinner: "photo-1603894584373-5ac82b2ae398",
-  salads: "photo-1512621776951-a57141f2eefd",
-  wraps: "photo-1626700051175-6818013e1d4f",
-  mains: "photo-1532550907401-a500c9a57435",
-  desserts: "photo-1606313564200-e75d5e30476c",
-  drinks: "photo-1505252585461-04db1eb84625",
-  noodles: "photo-1569718212165-3a8278d5f624",
+const FOOD_PHOTO_URLS = {
+  "rajma chawal": "https://images.pexels.com/photos/12737912/pexels-photo-12737912.jpeg?auto=compress&cs=tinysrgb&w=960",
+  "paneer tikka thali": "https://images.pexels.com/photos/28674559/pexels-photo-28674559.jpeg?auto=compress&cs=tinysrgb&w=960",
+  "vegetable biryani & raita": "https://images.pexels.com/photos/38807031/pexels-photo-38807031/free-photo-of-delicious-indian-biryani-with-vegetables.jpeg?auto=compress&cs=tinysrgb&w=960",
+  "palak paneer with roti": "https://images.pexels.com/photos/31249589/pexels-photo-31249589/free-photo-of-delicious-indian-palak-paneer-dish-top-view.jpeg?auto=compress&cs=tinysrgb&w=960",
 };
 let scrollRevealObserver;
 
 function photoFor(item) {
   const name = String(item?.name || "").toLowerCase();
-  const category = String(item?.category || "").toLowerCase();
-  const id = FOOD_PHOTOS[name] || CATEGORY_PHOTOS[category];
-  return id ? unsplashPhoto(id) : DEFAULT_FOOD_PHOTO;
+  const photoUrl = FOOD_PHOTO_URLS[name];
+  const id = FOOD_PHOTOS[name];
+  return photoUrl || (id ? unsplashPhoto(id) : "");
 }
 
 function foodPhotoMarkup(item, imageClass, fallbackClass) {
-  return `<img class="${imageClass}" src="${safe(photoFor(item))}" alt="${safe(item.name)}" loading="lazy" decoding="async"><span class="photo-fallback ${fallbackClass}" role="img" aria-label="${safe(item.name)}" hidden>${safe(item.image || "🍽️")}</span>`;
+  const photo = photoFor(item);
+  const image = photo
+    ? `<img class="${imageClass}" src="${safe(photo)}" alt="${safe(item.name)}" loading="lazy" decoding="async">`
+    : "";
+  return `${image}<span class="photo-fallback ${fallbackClass}" role="img" aria-label="${safe(item.name)}"${photo ? " hidden" : ""}>${safe(item.image || "🍽️")}</span>`;
 }
 
 function bindFoodPhotoFallbacks(root = document) {
