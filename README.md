@@ -4,7 +4,7 @@ A locally runnable restaurant platform with a Three.js dining-room preview, menu
 
 ## Stack choice
 
-The two supplied briefs specify incompatible core stacks. This project uses **FastAPI, SQLite, HTML/CSS, and vanilla JavaScript** because Python and FastAPI are available in this workspace, while Java 21/Maven and Node.js are not. Three.js is loaded from jsDelivr for the interactive room scenes; if the CDN or WebGL is unavailable, the rest of the site and its 2D table picker continue to work.
+The two supplied briefs specify incompatible core stacks. This project uses **FastAPI, SQLite, HTML/CSS, and vanilla JavaScript** because Python and FastAPI are available in this workspace, while Java 21/Maven and Node.js are not. Three.js is loaded from jsDelivr for the interactive room scenes; if the CDN or WebGL is unavailable, the rest of the site and its 2D table picker continue to work. Menu photography uses dish-matched Unsplash and Pexels images, with the dish emoji retained as a fallback when a photo cannot load.
 
 ## Run locally
 
@@ -60,21 +60,3 @@ Set `GOOGLE_REDIRECT_URI` to the matching local or Render callback URL; it must 
 - Server-priced orders with coupon validation, estimated tax/delivery charges, order status history, ingredient stock checks, and idempotent status transitions. Eligible order cancellation restores recipe stock once.
 - Persistent weekly meal planning, order history, customer feedback eligibility checks, and a responsive cart.
 - Employee accounts with role-specific sign-in, personal employment details, clock-in/out, and work-session history.
-- Admin/owner tools to create staff accounts, view monthly hours and salaries, correct closed work sessions, and record salary changes.
-- Admin dashboard backed by database totals, kitchen queue updates, stock adjustments, menu creation, expense entry, a daily close summary, and transparent historical demand/wait estimates.
-- A sample 3D room and live table status sourced from the reservation API; clicking an available table selects it for a booking.
-
-## API groups
-
-- `/api/auth/*` — customer registration, role-specific login, Google OpenID Connect, logout, current user, one-time admin and owner bootstrap.
-- `/api/menu*`, `/api/recommendations` — menu discovery and rule-based meal suggestions.
-- `/api/tables`, `/api/reservations/*` — availability and reservations.
-- `/api/orders*`, `/api/reviews` — ordering, kitchen status, order history and verified reviews.
-- `/api/meal-plan*` — customer-owned weekly meal plans.
-- `/api/inventory*` — role-protected inventory reads and stock adjustments.
-- `/api/employees/*` — employee-owned employment details, work history, and clock-in/out.
-- `/api/admin/*` — operational dashboard, menu management, forecasts, employee summary, expenses and daily close.
-
-## Demo limitations
-
-This project does not process card/UPI payments, send external email/SMS, provide medical nutrition advice, or claim physical sensing of the restaurant. Payment-provider integration, production MySQL migration, payroll approvals, supplier purchasing, refunds, and deployment hardening need real provider credentials and additional production configuration. The sample inventory and historical forecasts are demonstration data, not live supplier or demand feeds.
