@@ -18,7 +18,9 @@ uvicorn main_code:app --reload
 
 Open [http://127.0.0.1:8000](http://127.0.0.1:8000). The API health check is `/api/health`; FastAPI's interactive API documentation is at `/docs`.
 
-The application creates `restaurant.db` and seeds sample menu, table, employee, ingredient, and coupon data on startup. Set `RESTAURANT_DB_PATH` to use another SQLite file. Nutrition values are estimates per serving and are not medical advice.
+The application creates `restaurant.db` and seeds sample menu, table, employee, ingredient, and coupon data on startup. Set `RESTAURANT_DB_PATH` to use another SQLite file and `RESTAURANT_TIMEZONE` to set the restaurant's local timezone (defaults to `Asia/Kolkata`). Nutrition values are estimates per serving and are not medical advice.
+
+Admins and owners can add dishes, edit available dishes, enter complete nutrition and inventory recipes, and upload JPEG, PNG, or WebP menu images up to 2 MB. Uploaded images are stored under `RESTAURANT_UPLOADS_PATH` (defaults to `Restaurant_Management/uploads`). For Render, attach a persistent disk and set this path to a directory on its mount, such as `/var/data/uploads`; otherwise image files can be lost when the service is redeployed. Older orders created before inventory-usage snapshots were added have no exact recipe record for cancellation restocking and may need a manual stock adjustment.
 
 ### Set up administrator and owner accounts
 
@@ -31,7 +33,7 @@ export RESTAURANT_SESSION_SECRET='choose-another-long-random-value'
 uvicorn main_code:app --reload
 ```
 
-In the website, choose **Sign in → Set up administrator** or **Set up owner account** and enter the matching bootstrap key. Keep these keys private and configure them as server environment variables (including Render) rather than putting them in source control. The owner role has master access; administrators can manage day-to-day operations and staff. Customer registration is open, but staff accounts must be created by an administrator or owner. Use HTTPS and set `COOKIE_SECURE=true` when deploying behind TLS. Do not use the development session-secret fallback in production.
+In the website, choose **Sign in → Set up administrator** or **Set up owner account** and enter the matching bootstrap key. Keep these keys private and configure them as server environment variables (including Render) rather than putting them in source control. The owner role has master access; administrators can manage day-to-day operations and staff. Customer registration is open, but staff accounts must be created by an administrator or owner. Use HTTPS and set `COOKIE_SECURE=true` when deploying behind TLS. Production startup fails if `RESTAURANT_SESSION_SECRET` is missing; set a long, random value in the service environment. Set `APP_ENV=production` on hosts that do not provide Render's `RENDER=true` marker. Local development generates a fresh session secret at startup, so local sessions expire when the app restarts.
 
 ### Enable Continue with Google
 
@@ -60,3 +62,22 @@ Set `GOOGLE_REDIRECT_URI` to the matching local or Render callback URL; it must 
 - Server-priced orders with coupon validation, estimated tax/delivery charges, order status history, ingredient stock checks, and idempotent status transitions. Eligible order cancellation restores recipe stock once.
 - Persistent weekly meal planning, order history, customer feedback eligibility checks, and a responsive cart.
 - Employee accounts with role-specific sign-in, personal employment details, clock-in/out, and work-session history.
+- Admin/owner tools to create staff accounts, view monthly hours and salaries, correct closed work sessions, and record salary changes.
+- Admin/owner menu management to add and edit dishes, maintain complete nutrition and inventory recipe data, and upload dish photos.
+- Admin dashboard backed by database totals, kitchen queue updates, stock adjustments, menu editing, expense entry, a daily close summary, and transparent historical demand/wait estimates.
+- A sample 3D room and live table status sourced from the reservation API; clicking an available table selects it for a booking.
+
+## API groups
+
+- `/api/auth/*` — customer registration, role-specific login, Google OpenID Connect, logout, current user, one-time admin and owner bootstrap.
+- `/api/menu*`, `/api/recommendations` — menu discovery and rule-based meal suggestions.
+- `/api/tables`, `/api/reservations/*` — availability and reservations.
+- `/api/orders*`, `/api/reviews` — ordering, kitchen status, order history and verified reviews.
+- `/api/meal-plan*` — customer-owned weekly meal plans.
+- `/api/inventory*` — role-protected inventory reads and stock adjustments.
+- `/api/employees/*` — employee-owned employment details, work history, and clock-in/out.
+- `/api/admin/*` — operational dashboard, menu management, forecasts, employee summary, expenses and daily close.
+
+## Demo limitations
+
+This project does not process card/UPI payments, send external email/SMS, provide medical nutrition advice, or claim physical sensing of the restaurant. Payment-provider integration, production MySQL migration, payroll approvals, supplier purchasing, refunds, and deployment hardening need real provider credentials and additional production configuration. The sample inventory and historical forecasts are demonstration data, not live supplier or demand feeds.
