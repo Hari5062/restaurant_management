@@ -19,8 +19,8 @@ let THREE;
    Scroll progress through #dish-stage: 0–.1 plated, .1–.38 pulls apart with
    nutrition callouts, .74–.92 comes back together for the booking prompt. */
 
-const stage = document.getElementById("dish-stage");
-console.info("[scene3d] v3 running; stage found:", !!stage);
+const stage = document.querySelector(".dish-stage");
+console.info("[scene3d] v4 running; stage found:", !!stage);
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 const smooth = (a, b, x) => { x = clamp((x - a) / (b - a)); return x * x * (3 - 2 * x); };
 const rand = (() => { let s = 7; return () => (s = (s * 16807) % 2147483647) / 2147483647; })();
