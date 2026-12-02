@@ -1,19 +1,43 @@
-import * as THREE from "three";
-import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+const THREE_SOURCES = [
+  "/assets/vendor/three.module.min.js",
+  "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.min.js",
+  "https://unpkg.com/three@0.169.0/build/three.module.min.js",
+  "https://esm.sh/three@0.169.0"
+];
+async function importThree() {
+  const errors = [];
+  for (const src of THREE_SOURCES) {
+    try {
+      return await Promise.race([import(src), new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 8000))]);
+    } catch (e) { errors.push((src.split("/")[2] || "local") + " (" + (e && e.message ? e.message.slice(0, 40) : "failed") + ")"); console.warn("[three] failed:", src, e); }
+  }
+  throw new Error("Three.js could not be loaded from: " + errors.join(", "));
+}
+let THREE;
 
 /* Scroll-driven "exploding dish" hero for Gather & Grain.
    Scroll progress through #dish-stage: 0–.1 plated, .1–.38 pulls apart with
    nutrition callouts, .74–.92 comes back together for the booking prompt. */
 
 const stage = document.getElementById("dish-stage");
+console.info("[scene3d] v3 running; stage found:", !!stage);
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 const smooth = (a, b, x) => { x = clamp((x - a) / (b - a)); return x * x * (3 - 2 * x); };
 const rand = (() => { let s = 7; return () => (s = (s * 16807) % 2147483647) / 2147483647; })();
 const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-if (stage) boot().catch(() => stage.classList.add("no-webgl"));
+if (stage) boot().catch((err) => {
+  console.error("[scene3d]", err);
+  stage.classList.add("no-webgl");
+  const msg = stage.querySelector(".stage-fallback p");
+  if (msg) msg.textContent = "The 3D plate couldn’t load (" + (err && err.message ? err.message : "unknown error") + "). The full menu is just below.";
+});
 
 async function boot() {
+  const hint = stage.querySelector(".stage-hint"), hintText = hint ? hint.textContent : "";
+  if (hint) hint.textContent = "Loading the 3D plate…";
+  THREE = await importThree();
+  if (hint) hint.textContent = hintText;
   const pin = stage.querySelector(".stage-pin");
   const host = stage.querySelector(".stage-canvas");
   const svg = stage.querySelector(".stage-lines");
@@ -28,8 +52,7 @@ async function boot() {
   host.appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();
-  scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
-  scene.environmentIntensity = 0.55;
+  scene.add(new THREE.HemisphereLight(0xffe8cc, 0x2a1a12, 1.6), new THREE.AmbientLight(0xffffff, 0.5));
   const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 60);
   const key = new THREE.SpotLight(0xffc27a, 300, 22, 0.65, 0.7);
   key.position.set(3, 6, 3.5); key.target.position.set(0, 1, 0);
