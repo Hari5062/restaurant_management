@@ -762,8 +762,8 @@ function closeCart() {
 }
 
 const THREE_SOURCES = [
-  "/assets/vendor/three.module.min.js",
   "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.min.js",
+  "/assets/vendor/three.module.min.js",
   "https://unpkg.com/three@0.169.0/build/three.module.min.js",
   "https://esm.sh/three@0.169.0"
 ];
