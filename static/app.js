@@ -22,6 +22,124 @@ const safe = (value = "") => String(value).replace(/[&<>"']/g, (char) => ({
   "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
 }[char]));
 const today = () => new Date().toISOString().slice(0, 10);
+const unsplashPhoto = (id) => `https://images.unsplash.com/${id}?auto=format&fit=crop&w=960&q=82`;
+const DEFAULT_FOOD_PHOTO = unsplashPhoto("photo-1546069901-ba9599a7e63c");
+const FOOD_PHOTOS = {
+  "garden paneer bowl": "photo-1546069901-ba9599a7e63c",
+  "citrus chickpea salad": "photo-1512621776951-a57141f2eefd",
+  "smoky tofu wrap": "photo-1626700051175-6818013e1d4f",
+  "lemon herb chicken": "photo-1532550907401-a500c9a57435",
+  "miso mushroom rice": "photo-1512058564366-18510be2db19",
+  "avocado egg toast": "photo-1525351484163-7529414344d8",
+  "berry oat jar": "photo-1517673132405-a56a62b18caf",
+  "cocoa date bites": "photo-1606313564200-e75d5e30476c",
+  "mango kefir smoothie": "photo-1505252585461-04db1eb84625",
+  "sesame soba crunch": "photo-1569718212165-3a8278d5f624",
+  "masala dosa with sambar": "photo-1630383249896-424e482df921",
+  "idli & sambar": "photo-1589301760014-d929f3979dbc",
+  "aloo paratha & curd": "photo-1626074353765-517a681e40be",
+  "rajma chawal": "photo-1546833999-b9f581a1996d",
+  "paneer tikka thali": "photo-1567188040759-fb8a883dc6d8",
+  "vegetable biryani & raita": "photo-1563379091339-03246963d51a",
+  "palak paneer with roti": "photo-1631452180519-c014fe946bc7",
+  "chicken tikka masala & rice": "photo-1603894584373-5ac82b2ae398",
+  "dal makhani & jeera rice": "photo-1585937421612-70a008356fbe",
+};
+const CATEGORY_PHOTOS = {
+  breakfast: "photo-1525351484163-7529414344d8",
+  lunch: "photo-1563379091339-03246963d51a",
+  dinner: "photo-1603894584373-5ac82b2ae398",
+  salads: "photo-1512621776951-a57141f2eefd",
+  wraps: "photo-1626700051175-6818013e1d4f",
+  mains: "photo-1532550907401-a500c9a57435",
+  desserts: "photo-1606313564200-e75d5e30476c",
+  drinks: "photo-1505252585461-04db1eb84625",
+  noodles: "photo-1569718212165-3a8278d5f624",
+};
+let scrollRevealObserver;
+
+function photoFor(item) {
+  const name = String(item?.name || "").toLowerCase();
+  const category = String(item?.category || "").toLowerCase();
+  const id = FOOD_PHOTOS[name] || CATEGORY_PHOTOS[category];
+  return id ? unsplashPhoto(id) : DEFAULT_FOOD_PHOTO;
+}
+
+function foodPhotoMarkup(item, imageClass, fallbackClass) {
+  return `<img class="${imageClass}" src="${safe(photoFor(item))}" alt="${safe(item.name)}" loading="lazy" decoding="async"><span class="photo-fallback ${fallbackClass}" role="img" aria-label="${safe(item.name)}" hidden>${safe(item.image || "🍽️")}</span>`;
+}
+
+function bindFoodPhotoFallbacks(root = document) {
+  $$("img.food-photo", root).forEach((image) => {
+    let failed = false;
+    const showFallback = () => {
+      if (failed) return;
+      failed = true;
+      image.hidden = true;
+      if (image.nextElementSibling) image.nextElementSibling.hidden = false;
+    };
+    image.addEventListener("error", showFallback, { once: true });
+    if (image.complete && !image.naturalWidth) showFallback();
+  });
+}
+
+function observeScrollReveals() {
+  scrollRevealObserver?.disconnect();
+  const elements = $$(".scroll-depth-reveal");
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches || !("IntersectionObserver" in window)) {
+    elements.forEach((element) => element.classList.add("is-visible"));
+    return;
+  }
+  scrollRevealObserver = new IntersectionObserver((entries, observer) => {
+    entries.forEach((entry) => {
+      if (!entry.isIntersecting) return;
+      entry.target.classList.add("is-visible");
+      observer.unobserve(entry.target);
+    });
+  }, { threshold: 0.12, rootMargin: "0px 0px -32px 0px" });
+  elements.forEach((element) => scrollRevealObserver.observe(element));
+}
+
+function bindCardTilt(root) {
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches ||
+      !window.matchMedia("(hover: hover) and (pointer: fine)").matches) return;
+  $$(".food-card", root).forEach((card) => {
+    card.addEventListener("pointermove", (event) => {
+      if (event.pointerType !== "mouse" && event.pointerType !== "pen") return;
+      const bounds = card.getBoundingClientRect();
+      const x = (event.clientX - bounds.left) / bounds.width - 0.5;
+      const y = (event.clientY - bounds.top) / bounds.height - 0.5;
+      card.style.setProperty("--tilt-x", `${(-y * 4).toFixed(2)}deg`);
+      card.style.setProperty("--tilt-y", `${(x * 5).toFixed(2)}deg`);
+    });
+    card.addEventListener("pointerleave", () => {
+      card.style.removeProperty("--tilt-x");
+      card.style.removeProperty("--tilt-y");
+    });
+  });
+}
+
+function initializeScrollDepth() {
+  const scene = $("#scroll-depth-scene");
+  if (!scene || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const objects = $$(".depth-object", scene);
+  let scheduled = false;
+  const update = () => {
+    scheduled = false;
+    const scroll = window.scrollY;
+    objects.forEach((object, index) => {
+      const phase = scroll * 0.0012 + index * 1.8;
+      const direction = index ? -1 : 1;
+      object.style.transform = `translate3d(0, ${Math.sin(phase) * 24}px, 0) rotateX(${Math.sin(phase * 0.7) * 13}deg) rotateY(${Math.cos(phase * 0.7) * 16}deg) rotateZ(${scroll * 0.008 * direction}deg)`;
+    });
+  };
+  window.addEventListener("scroll", () => {
+    if (scheduled) return;
+    scheduled = true;
+    window.requestAnimationFrame(update);
+  }, { passive: true });
+  update();
+}
 
 async function api(url, options = {}) {
   const response = await fetch(url, {
@@ -44,6 +162,7 @@ function toast(message, type = "success") {
 
 function openModal(html) {
   $("#modal-content").innerHTML = html;
+  bindFoodPhotoFallbacks($("#modal-content"));
   $("#modal-backdrop").hidden = false;
   document.body.style.overflow = "hidden";
 }
@@ -61,7 +180,7 @@ function saveCart() {
 function addToCart(item, instructions = "") {
   const existing = state.cart.find((line) => line.id === item.id && line.instructions === instructions);
   if (existing) existing.quantity = Math.min(20, existing.quantity + 1);
-  else state.cart.push({ id: item.id, name: item.name, image: item.image, price: item.price, quantity: 1, instructions });
+  else state.cart.push({ id: item.id, name: item.name, category: item.category, image: item.image, price: item.price, quantity: 1, instructions });
   saveCart();
   toast(`${item.name} added to your bag.`);
 }
@@ -78,11 +197,12 @@ function renderCart() {
   }
   lines.innerHTML = state.cart.map((line, index) => `
     <div class="cart-line">
-      <span class="cart-line-emoji">${safe(line.image)}</span>
+      <span class="cart-line-photo-frame">${foodPhotoMarkup(line, "food-photo", "cart-line-emoji")}</span>
       <div><strong>${safe(line.name)}</strong><small>${money(line.price)} · ${safe(line.instructions || "As served")}</small>
         <div class="quantity-control"><button data-cart-action="minus" data-index="${index}" aria-label="Decrease quantity">−</button><span>${line.quantity}</span><button data-cart-action="plus" data-index="${index}" aria-label="Increase quantity">＋</button><button data-cart-action="remove" data-index="${index}" aria-label="Remove item">Remove</button></div>
       </div><span class="cart-line-price">${money(line.price * line.quantity)}</span>
     </div>`).join("");
+  bindFoodPhotoFallbacks(lines);
   const subtotal = state.cart.reduce((sum, line) => sum + line.price * line.quantity, 0);
   $("#cart-checkout").innerHTML = `
     <label>Order for <select id="order-mode"><option value="takeaway">Takeaway</option><option value="dine-in">Dine-in</option><option value="delivery">Delivery</option></select></label>
@@ -100,6 +220,7 @@ function renderMenu(items = state.menu) {
   const grid = $("#menu-grid");
   const featured = $("#menu-featured");
   if (!items.length) {
+    scrollRevealObserver?.disconnect();
     featured.hidden = true;
     featured.innerHTML = "";
     grid.innerHTML = '<div class="empty-state">Nothing on the menu matches those filters. Try another ingredient or preference.</div>';
@@ -109,13 +230,13 @@ function renderMenu(items = state.menu) {
   if (featuredItem) {
     const ingredients = featuredItem.ingredients.slice(0, 4);
     featured.hidden = false;
-    featured.innerHTML = `<article class="menu-feature-card">
-      <div class="menu-feature-art" aria-label="${safe(featuredItem.name)} featured dish illustration">
+    featured.innerHTML = `<article class="menu-feature-card scroll-depth-reveal">
+      <div class="menu-feature-art" aria-label="${safe(featuredItem.name)} featured dish photography">
         <span class="menu-art-kicker">THE INGREDIENT BALLET</span>
         <span class="menu-ingredient-note note-one">${safe(ingredients[0] || "Fresh herbs")}</span>
         <span class="menu-ingredient-note note-two">${safe(ingredients[1] || "Seasonal produce")}</span>
         <span class="menu-ingredient-note note-three">${safe(ingredients[2] || "Warm spices")}</span>
-        <span class="menu-feature-emoji" role="img" aria-label="${safe(featuredItem.name)}">${safe(featuredItem.image)}</span>
+        ${foodPhotoMarkup(featuredItem, "food-photo menu-feature-photo", "menu-feature-emoji")}
         <span class="menu-art-caption">FRESHLY PREPARED · ${featuredItem.prep} MIN</span>
       </div>
       <div class="menu-feature-copy">
@@ -135,8 +256,8 @@ function renderMenu(items = state.menu) {
   const menuItems = featuredItem ? items.slice(1) : items;
   grid.innerHTML = menuItems.map((item) => {
     const n = item.nutrition;
-    return `<article class="food-card">
-      <div class="food-image"><span class="food-tag">${safe(item.category)}</span><button class="compare-check" data-compare="${item.id}" aria-label="Compare ${safe(item.name)}" title="Add to compare">${state.compare.has(item.id) ? "✓" : "↔"}</button><span class="food-emoji">${safe(item.image)}</span></div>
+    return `<article class="food-card scroll-depth-reveal">
+      <div class="food-image">${foodPhotoMarkup(item, "food-photo", "food-emoji")}<span class="food-tag">${safe(item.category)}</span><button class="compare-check" data-compare="${item.id}" aria-label="Compare ${safe(item.name)}" title="Add to compare">${state.compare.has(item.id) ? "✓" : "↔"}</button></div>
       <div class="food-content">
         <div class="food-meta"><span>${safe(item.portion)} · ${item.prep} min</span><span>✦ ${item.average_rating ? item.average_rating : "Fresh"}</span></div>
         <h3>${safe(item.name)}</h3><p>${safe(item.description)}</p>
@@ -147,6 +268,10 @@ function renderMenu(items = state.menu) {
       </div>
     </article>`;
   }).join("");
+  bindFoodPhotoFallbacks(featured);
+  bindFoodPhotoFallbacks(grid);
+  observeScrollReveals();
+  bindCardTilt(grid);
 }
 
 function updateMenu() {
@@ -177,7 +302,7 @@ function showDish(itemId) {
     ["Saturated fat", n.satFat, "g", 20], ["Fibre", n.fibre, "g", maxes.fibre],
     ["Sugar", n.sugar, "g", 50], ["Sodium", n.sodium, "mg", maxes.sodium],
   ];
-  openModal(`<div class="detail-hero"><span class="detail-emoji">${safe(item.image)}</span><div><span class="section-kicker">${safe(item.category)} · ${item.prep} MIN</span><h2 id="modal-title">${safe(item.name)}</h2><small>${safe(item.portion)} serving · ${money(item.price)}</small></div></div>
+  openModal(`<div class="detail-hero"><div class="detail-emoji">${foodPhotoMarkup(item, "food-photo detail-food-photo", "detail-emoji-fallback")}</div><div><span class="section-kicker">${safe(item.category)} · ${item.prep} MIN</span><h2 id="modal-title">${safe(item.name)}</h2><small>${safe(item.portion)} serving · ${money(item.price)}</small></div></div>
     <p>${safe(item.description)}</p>
     <div class="modal-section"><h4>Nutrition per serving · estimated</h4><div class="nutrition-grid">${nutrients.map(([label, amount, unit]) => `<div class="nutrition-cell"><strong>${amount}<small>${unit}</small></strong><span>${label}</span></div>`).join("")}</div>
       ${nutrients.slice(1).map(([label, amount, unit, max]) => `<div class="progress-row"><span>${label}</span><div class="progress-track"><i style="width:${Math.min(100, amount / max * 100)}%"></i></div><span>${amount}${unit}</span></div>`).join("")}</div>
@@ -222,8 +347,9 @@ async function loadRecommendations() {
   try {
     const data = await api(`/api/recommendations?goal=${encodeURIComponent(state.goal)}&avoid=${encodeURIComponent(avoids.join(","))}&dietary=${encodeURIComponent(dietary)}`);
     $("#recommend-results").innerHTML = data.items.length
-      ? data.items.map(({ item, reason }) => `<div class="recommend-result"><span><strong>${safe(item.image)} ${safe(item.name)}</strong><br>${safe(reason)}</span><button data-add="${item.id}">Add · ${money(item.price)}</button></div>`).join("")
+      ? data.items.map(({ item, reason }) => `<div class="recommend-result"><span class="recommend-result-photo">${foodPhotoMarkup(item, "food-photo", "recommend-photo-emoji")}</span><span><strong>${safe(item.name)}</strong><br>${safe(reason)}</span><button data-add="${item.id}">Add · ${money(item.price)}</button></div>`).join("")
       : '<p class="empty-state">No plates fit all those filters yet. Try loosening one preference.</p>';
+    bindFoodPhotoFallbacks($("#recommend-results"));
   } catch (error) {
     toast(error.message, "error");
   }
@@ -952,6 +1078,7 @@ function toggleCompare(id) {
 
 async function start() {
   bindEvents();
+  initializeScrollDepth();
   renderCart();
   const health = await api("/api/health").catch(() => null);
   if (!health) {
