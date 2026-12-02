@@ -1,6 +1,6 @@
 const THREE_SOURCES = [
-  "/assets/vendor/three.module.min.js",
   "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.min.js",
+  "/assets/vendor/three.module.min.js",
   "https://unpkg.com/three@0.169.0/build/three.module.min.js",
   "https://esm.sh/three@0.169.0"
 ];
@@ -20,7 +20,7 @@ let THREE;
    nutrition callouts, .74–.92 comes back together for the booking prompt. */
 
 const stage = document.querySelector(".dish-stage");
-console.info("[scene3d] v4 running; stage found:", !!stage);
+console.info("[scene3d] v5 running; stage found:", !!stage);
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 const smooth = (a, b, x) => { x = clamp((x - a) / (b - a)); return x * x * (3 - 2 * x); };
 const rand = (() => { let s = 7; return () => (s = (s * 16807) % 2147483647) / 2147483647; })();
@@ -176,7 +176,7 @@ async function boot() {
     }
     sp2.needsUpdate = true;
 
-    const dist = 9.4 * Math.max(1, 0.78 / camera.aspect), cy = 0.75 + e * 0.8;
+    const dist = 9.4 * Math.max(1, 0.78 / camera.aspect), cy = 0.75 + e * 0.8 + (camera.aspect < 0.9 ? 1.1 * (1 - smooth(0.04, 0.3, cur)) : 0);
     camera.position.set(mx * 1.1, cy + 2.2 - e * 0.5 + my * 0.4, dist);
     camera.lookAt(0, cy, 0);
     renderer.render(scene, camera);
