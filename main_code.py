@@ -3,26 +3,43 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+import math
 import os
 import secrets
 import sqlite3
+from io import BytesIO
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Annotated, Literal
+from zoneinfo import ZoneInfo
 
 from authlib.integrations.starlette_client import OAuth, OAuthError
-from fastapi import Cookie, Depends, FastAPI, Header, HTTPException, Query, Request, Response
+from fastapi import Cookie, Depends, FastAPI, File, Header, HTTPException, Query, Request, Response, UploadFile
 from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+from PIL import Image, UnidentifiedImageError
 from starlette.middleware.sessions import SessionMiddleware
 
 
 BASE_DIR = Path(__file__).resolve().parent
 STATIC_DIR = BASE_DIR / "static"
 DATABASE_PATH = Path(os.getenv("RESTAURANT_DB_PATH", BASE_DIR / "restaurant.db"))
-SESSION_SECRET = os.getenv("RESTAURANT_SESSION_SECRET", "change-this-development-secret")
+UPLOADS_DIR = Path(os.getenv("RESTAURANT_UPLOADS_PATH", BASE_DIR / "uploads")).expanduser()
+UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
+MAX_MENU_IMAGE_BYTES = 2 * 1024 * 1024
+MAX_MENU_IMAGE_PIXELS = 20_000_000
+RESTAURANT_TIMEZONE = ZoneInfo(os.getenv("RESTAURANT_TIMEZONE", "Asia/Kolkata"))
+SESSION_SECRET = os.getenv("RESTAURANT_SESSION_SECRET", "").strip()
+if not SESSION_SECRET:
+    is_production = (
+        os.getenv("RENDER", "").lower() == "true"
+        or os.getenv("APP_ENV", "").lower() in {"prod", "production"}
+    )
+    if is_production:
+        raise RuntimeError("Set RESTAURANT_SESSION_SECRET in the production environment.")
+    SESSION_SECRET = secrets.token_urlsafe(32)
 COOKIE_SECURE = os.getenv("COOKIE_SECURE", "false").lower() == "true"
 SESSION_COOKIE = "restaurant_session"
 SESSION_LIFETIME = 60 * 60 * 24 * 7
@@ -49,6 +66,7 @@ app.add_middleware(
     https_only=COOKIE_SECURE,
 )
 app.mount("/assets", StaticFiles(directory=STATIC_DIR), name="assets")
+app.mount("/uploads", StaticFiles(directory=UPLOADS_DIR), name="uploads")
 google_oauth = OAuth()
 if GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET and GOOGLE_REDIRECT_URI:
     google_oauth.register(
@@ -93,6 +111,10 @@ def transaction():
 
 def now_iso() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def restaurant_local_now() -> datetime:
+    return datetime.now(RESTAURANT_TIMEZONE).replace(tzinfo=None)
 
 
 def make_reference(prefix: str) -> str:
@@ -466,6 +488,12 @@ def initialize_database() -> None:
                 reason TEXT NOT NULL,
                 order_id INTEGER REFERENCES orders(id),
                 created_at TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS order_inventory_usage (
+                id INTEGER PRIMARY KEY,
+                order_id INTEGER NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+                inventory_id INTEGER NOT NULL REFERENCES inventory(id),
+                quantity REAL NOT NULL CHECK(quantity > 0)
             );
             CREATE TABLE IF NOT EXISTS meal_plans (
                 id INTEGER PRIMARY KEY,
@@ -869,35 +897,113 @@ def menu_categories():
     return {"categories": [row["category"] for row in rows]}
 
 
+class MenuNutrition(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
+
+    calories: float = Field(ge=0)
+    protein: float = Field(ge=0)
+    carbs: float = Field(ge=0)
+    fat: float = Field(ge=0)
+    satFat: float = Field(ge=0)
+    fibre: float = Field(ge=0)
+    sugar: float = Field(ge=0)
+    sodium: float = Field(ge=0)
+
+
 class MenuInput(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
+
     name: str = Field(min_length=2, max_length=100)
     category: str = Field(min_length=2, max_length=60)
     description: str = Field(min_length=5, max_length=500)
     price: float = Field(ge=0, le=100000)
-    nutrition: dict[str, float]
-    ingredients: list[str]
-    allergens: list[str] = []
-    dietary: list[str] = []
+    nutrition: MenuNutrition
+    ingredients: list[str] = Field(min_length=1)
+    allergens: list[str] = Field(default_factory=list)
+    dietary: list[str] = Field(default_factory=list)
     portion: str = Field(min_length=1, max_length=50)
     prep: int = Field(ge=1, le=240)
-    image: str = Field(default="🍽️", max_length=500)
+    image: str = Field(default="🍽️", max_length=512)
     available: bool = True
-    recipe: list[tuple[str, float]] = []
-    optional_ingredients: list[str] = []
+    recipe: list[tuple[str, float]] = Field(min_length=1)
+    optional_ingredients: list[str] = Field(default_factory=list)
+
+    @field_validator("recipe")
+    @classmethod
+    def validate_recipe(cls, recipe: list[tuple[str, float]]) -> list[tuple[str, float]]:
+        cleaned = []
+        for ingredient, quantity in recipe:
+            ingredient = ingredient.strip()
+            if not ingredient or not math.isfinite(quantity) or quantity <= 0:
+                raise ValueError("Recipe ingredients must have a name and a positive finite quantity.")
+            cleaned.append((ingredient, quantity))
+        return cleaned
+
+
+@app.post("/api/admin/menu-image", status_code=201)
+def upload_menu_image(
+    file: Annotated[UploadFile, File()],
+    user: Annotated[dict, Depends(app_admin)],
+):
+    try:
+        image_data = file.file.read(MAX_MENU_IMAGE_BYTES + 1)
+    finally:
+        file.file.close()
+    if not image_data:
+        raise HTTPException(422, "Choose an image to upload.")
+    if len(image_data) > MAX_MENU_IMAGE_BYTES:
+        raise HTTPException(413, "Menu images must be 2 MB or smaller.")
+
+    try:
+        with Image.open(BytesIO(image_data)) as image:
+            image_format = image.format
+            if image.width * image.height > MAX_MENU_IMAGE_PIXELS:
+                raise HTTPException(413, "Menu images must be 20 megapixels or smaller.")
+            image.verify()
+    except HTTPException:
+        raise
+    except (Image.DecompressionBombError, UnidentifiedImageError, OSError, SyntaxError) as exc:
+        raise HTTPException(415, "Upload a valid JPEG, PNG, or WebP image.") from exc
+    extensions = {"JPEG": "jpg", "PNG": "png", "WEBP": "webp"}
+    extension = extensions.get(image_format or "")
+    if not extension:
+        raise HTTPException(415, "Upload a valid JPEG, PNG, or WebP image.")
+
+    filename = f"{secrets.token_hex(16)}.{extension}"
+    UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
+    (UPLOADS_DIR / filename).write_bytes(image_data)
+    return {"url": f"/uploads/{filename}"}
+
+
+def normalize_recipe_inventory(
+    db: sqlite3.Connection,
+    recipe: list[tuple[str, float]],
+) -> list[tuple[str, float]]:
+    quantities: dict[str, tuple[str, float]] = {}
+    for ingredient, quantity in recipe:
+        row = db.execute(
+            "SELECT name FROM inventory WHERE name=? COLLATE NOCASE",
+            (ingredient,),
+        ).fetchone()
+        if not row:
+            raise HTTPException(422, f"Add {ingredient} to inventory before using it in a menu recipe.")
+        name = row["name"]
+        key = name.casefold()
+        previous = quantities.get(key, (name, 0.0))[1]
+        quantities[key] = (name, previous + quantity)
+    return list(quantities.values())
 
 
 @app.post("/api/admin/menu", status_code=201)
 def add_menu_item(payload: MenuInput, user: Annotated[dict, Depends(app_admin)]):
-    required_nutrients = {"calories", "protein", "carbs", "fat", "satFat", "fibre", "sugar", "sodium"}
-    if not required_nutrients.issubset(payload.nutrition):
-        raise HTTPException(422, "Nutrition data must include all required nutrient fields.")
     with connect() as db:
+        recipe = normalize_recipe_inventory(db, payload.recipe)
         cursor = db.execute(
             """INSERT INTO menu_items(name,category,description,price,nutrition,ingredients,allergens,dietary,portion,prep,image,available,recipe,optional_ingredients)
             VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
-            (payload.name, payload.category, payload.description, payload.price, json.dumps(payload.nutrition),
+            (payload.name, payload.category, payload.description, payload.price, json.dumps(payload.nutrition.model_dump()),
              json.dumps(payload.ingredients), json.dumps(payload.allergens), json.dumps(payload.dietary),
-             payload.portion, payload.prep, payload.image, int(payload.available), json.dumps(payload.recipe), json.dumps(payload.optional_ingredients)),
+             payload.portion, payload.prep, payload.image, int(payload.available), json.dumps(recipe), json.dumps(payload.optional_ingredients)),
         )
         row = db.execute("SELECT * FROM menu_items WHERE id=?", (cursor.lastrowid,)).fetchone()
     return {"item": item_dict(row)}
@@ -907,6 +1013,7 @@ def add_menu_item(payload: MenuInput, user: Annotated[dict, Depends(app_admin)])
 def update_menu_item(item_id: int, payload: MenuInput, user: Annotated[dict, Depends(app_admin)]):
     fields = payload.model_dump()
     with connect() as db:
+        fields["recipe"] = normalize_recipe_inventory(db, payload.recipe)
         cursor = db.execute(
             """UPDATE menu_items SET name=?,category=?,description=?,price=?,nutrition=?,ingredients=?,allergens=?,dietary=?,portion=?,prep=?,image=?,available=?,recipe=?,optional_ingredients=? WHERE id=?""",
             (fields["name"], fields["category"], fields["description"], fields["price"], json.dumps(fields["nutrition"]),
@@ -960,8 +1067,12 @@ class ReservationInput(BaseModel):
 
 @app.post("/api/reservations", status_code=201)
 def create_reservation(payload: ReservationInput, user: Annotated[dict | None, Depends(optional_user)]):
-    starts = payload.starts_at.replace(tzinfo=None)
-    if starts < datetime.now():
+    if payload.starts_at.tzinfo is None:
+        starts = payload.starts_at.replace(tzinfo=RESTAURANT_TIMEZONE)
+    else:
+        starts = payload.starts_at.astimezone(RESTAURANT_TIMEZONE)
+    starts = starts.replace(tzinfo=None)
+    if starts < restaurant_local_now():
         raise HTTPException(422, "Choose a future reservation time.")
     ends = starts + timedelta(minutes=105)
     with transaction() as db:
@@ -1048,7 +1159,7 @@ def create_order(payload: OrderInput, user: Annotated[dict, Depends(require_user
             for ingredient, amount in menu[line.menu_item_id]["recipe"]:
                 ingredient_needs[ingredient] = ingredient_needs.get(ingredient, 0) + amount * line.quantity
         for ingredient, amount_needed in ingredient_needs.items():
-            stock = db.execute("SELECT * FROM inventory WHERE name=?", (ingredient,)).fetchone()
+            stock = db.execute("SELECT * FROM inventory WHERE name=? COLLATE NOCASE", (ingredient,)).fetchone()
             if stock and stock["quantity"] < amount_needed:
                 raise HTTPException(409, f"{ingredient} is temporarily low in stock. Please adjust your order.")
         subtotal = round(sum(menu[line.menu_item_id]["price"] * line.quantity for line in payload.items), 2)
@@ -1076,10 +1187,14 @@ def create_order(payload: OrderInput, user: Annotated[dict, Depends(require_user
                 (order_id, line.menu_item_id, item["name"], line.quantity, item["price"], line.instructions.strip()),
             )
             for ingredient, amount in item["recipe"]:
-                stock = db.execute("SELECT id FROM inventory WHERE name=?", (ingredient,)).fetchone()
+                stock = db.execute("SELECT id FROM inventory WHERE name=? COLLATE NOCASE", (ingredient,)).fetchone()
                 if stock:
                     used = amount * line.quantity
                     db.execute("UPDATE inventory SET quantity=quantity-? WHERE id=?", (used, stock["id"]))
+                    db.execute(
+                        "INSERT INTO order_inventory_usage(order_id,inventory_id,quantity) VALUES(?,?,?)",
+                        (order_id, stock["id"], used),
+                    )
                     db.execute("INSERT INTO stock_transactions(inventory_id,change,reason,order_id,created_at) VALUES(?,?,?,?,?)",
                                (stock["id"], -used, "Order ingredient usage", order_id, now_iso()))
         db.execute("INSERT INTO order_status_history(order_id,status,changed_at,changed_by) VALUES(?,?,?,?)",
@@ -1139,15 +1254,18 @@ def update_order_status(
         if status not in allowed.get(order["status"], set()):
             raise HTTPException(409, f"Cannot change an order from {order['status']} to {status}.")
         if status == "cancelled":
-            for line in db.execute("SELECT * FROM order_items WHERE order_id=?", (order_id,)).fetchall():
-                item = db.execute("SELECT recipe FROM menu_items WHERE id=?", (line["menu_item_id"],)).fetchone()
-                for ingredient, amount in json.loads(item["recipe"]):
-                    stock = db.execute("SELECT id FROM inventory WHERE name=?", (ingredient,)).fetchone()
-                    if stock:
-                        restored = amount * line["quantity"]
-                        db.execute("UPDATE inventory SET quantity=quantity+? WHERE id=?", (restored, stock["id"]))
-                        db.execute("INSERT INTO stock_transactions(inventory_id,change,reason,order_id,created_at) VALUES(?,?,?,?,?)",
-                                   (stock["id"], restored, "Cancelled order stock restoration", order_id, now_iso()))
+            usage = db.execute(
+                """SELECT inventory_id,SUM(quantity) AS quantity
+                FROM order_inventory_usage WHERE order_id=? GROUP BY inventory_id""",
+                (order_id,),
+            ).fetchall()
+            for entry in usage:
+                restored = entry["quantity"]
+                db.execute("UPDATE inventory SET quantity=quantity+? WHERE id=?", (restored, entry["inventory_id"]))
+                db.execute(
+                    "INSERT INTO stock_transactions(inventory_id,change,reason,order_id,created_at) VALUES(?,?,?,?,?)",
+                    (entry["inventory_id"], restored, "Cancelled order stock restoration", order_id, now_iso()),
+                )
         db.execute("UPDATE orders SET status=? WHERE id=?", (status, order_id))
         db.execute("INSERT INTO order_status_history(order_id,status,changed_at,changed_by) VALUES(?,?,?,?)",
                    (order_id, status, now_iso(), user["id"]))
@@ -1321,7 +1439,10 @@ def admin_dashboard(user: Annotated[dict, Depends(app_admin)]):
             "revenue_today": db.execute("SELECT COALESCE(SUM(total),0) FROM orders WHERE substr(created_at,1,10)=? AND status!='cancelled'", (today,)).fetchone()[0],
             "revenue_month": db.execute("SELECT COALESCE(SUM(total),0) FROM orders WHERE substr(created_at,1,7)=? AND status!='cancelled'", (month,)).fetchone()[0],
             "open_orders": db.execute("SELECT COUNT(*) FROM orders WHERE status NOT IN ('completed','cancelled')").fetchone()[0],
-            "active_reservations": db.execute("SELECT COUNT(*) FROM reservations WHERE status='confirmed' AND starts_at>=?", (now_iso(),)).fetchone()[0],
+            "active_reservations": db.execute(
+                "SELECT COUNT(*) FROM reservations WHERE status='confirmed' AND starts_at>=?",
+                (restaurant_local_now().isoformat(),),
+            ).fetchone()[0],
             "customers": db.execute("SELECT COUNT(*) FROM users WHERE role='customer'").fetchone()[0],
             "employees": db.execute("SELECT COUNT(*) FROM employees WHERE active=1").fetchone()[0],
             "low_stock": db.execute("SELECT COUNT(*) FROM inventory WHERE quantity<=min_quantity").fetchone()[0],
