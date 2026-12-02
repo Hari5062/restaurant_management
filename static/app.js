@@ -761,10 +761,26 @@ function closeCart() {
   $("#cart-drawer").setAttribute("aria-hidden", "true");
 }
 
+const THREE_SOURCES = [
+  "/assets/vendor/three.module.min.js",
+  "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.min.js",
+  "https://unpkg.com/three@0.169.0/build/three.module.min.js",
+  "https://esm.sh/three@0.169.0"
+];
+async function importThree() {
+  const errors = [];
+  for (const src of THREE_SOURCES) {
+    try {
+      return await Promise.race([import(src), new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 8000))]);
+    } catch (e) { errors.push((src.split("/")[2] || "local") + " (" + (e && e.message ? e.message.slice(0, 40) : "failed") + ")"); console.warn("[three] failed:", src, e); }
+  }
+  throw new Error("Three.js could not be loaded from: " + errors.join(", "));
+}
+
 async function initializeThree() {
   const containers = [$("#hero-scene"), $("#interior-scene")];
   try {
-    const THREE = await import("https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js");
+    const THREE = await importThree();
     const tablesData = await api(`/api/tables?date=${today()}&time=19:00`);
     state.tableRecords = tablesData.tables;
     containers.forEach((container, index) => {
