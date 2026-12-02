@@ -11,8 +11,10 @@
   <link rel="preconnect" href="https://images.unsplash.com">
   <link rel="preconnect" href="https://images.pexels.com">
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/assets/styles.css?v=4">
+  <link rel="stylesheet" href="/assets/styles.css?v=5">
+  <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"}}</script>
   <script src="/assets/app.js?v=6" defer></script>
+  <script type="module" src="/assets/scene3d.js?v=1"></script>
 </head>
 <body>
   <div class="announcement"><span class="announcement-dot"></span> Thoughtfully sourced · made fresh every day <span class="announcement-right">Open today, 8:00 am — 10:00 pm</span></div>
@@ -40,24 +42,28 @@
   </div>
 
   <main>
-    <section class="hero" id="home">
-      <div class="hero-copy">
-        <div class="eyebrow"><span class="eyebrow-line"></span> FOOD WITH FEELING</div>
-        <h1>Eat well.<br><em>Feel good.</em><br>Choose smarter.</h1>
-        <p>Seasonal plates made with care, served with the little details that make a meal feel like yours.</p>
-        <div class="hero-actions"><a class="button button-dark" href="#menu">Explore the menu <span>↗</span></a><a class="button button-line" href="#recommend">Find my meal <span>⌄</span></a></div>
-        <div class="hero-note"><span class="avatar-stack"><i>✿</i><i>●</i><i>✦</i></span><span><strong>Good food, no guesswork.</strong><br><small>Ingredients & nutrition, always on the table.</small></span></div>
-      </div>
-      <div class="hero-visual">
-        <div class="hero-scene" id="hero-scene" aria-label="Interactive 3D restaurant dining room">
-          <div class="scene-loader" id="scene-loader"><span class="loader-ring"></span><small>SETTING THE TABLE</small></div>
-          <div class="scene-caption"><span class="live-dot"></span> A LITTLE LOOK INSIDE <span class="caption-right">DRAG TO EXPLORE ↗</span></div>
+    <section class="dish-stage" id="home" data-phase="0">
+      <div class="stage-pin">
+        <div class="stage-canvas" id="stage-canvas"></div>
+        <svg class="stage-lines" aria-hidden="true"></svg>
+        <div class="stage-copy copy-intro">
+          <h1>Eat well.<br>Feel good.<br>Choose smarter.</h1>
+          <p>Seasonal plates made with care. Scroll and we’ll take one apart so you can see exactly what’s in it.</p>
+          <div class="hero-actions"><a class="button button-saffron" href="#menu">Explore the menu</a><a class="button button-ghost" href="#recommend">Find my meal</a></div>
         </div>
-        <div class="floating-note note-top"><span class="note-icon">✿</span><span><strong>Made for real life</strong><small>Ingredient-first, always</small></span></div>
-        <div class="floating-note note-bottom"><span class="dish-emoji">🥗</span><span><strong>Today’s little favorite</strong><small>Garden paneer bowl · 510 kcal*</small></span><span class="note-arrow">↗</span></div>
-        <span class="hero-side-label">SEASONAL · SLOW-MADE · SHARED</span>
+        <div class="callout" data-layer="4" data-side="1"><strong>Coriander &amp; chilli</strong><span>Added fresh at the pass</span></div>
+        <div class="callout" data-layer="3" data-side="-1" data-field="fibre"><strong>9 g</strong><span>Fibre from peppers, peas &amp; carrot</span></div>
+        <div class="callout" data-layer="2" data-side="1" data-field="protein"><strong>29 g</strong><span>Protein from char-grilled paneer</span></div>
+        <div class="callout" data-layer="1" data-side="-1" data-field="carbs"><strong>68 g</strong><span>Carbs from basmati rice</span></div>
+        <div class="callout" data-layer="0" data-side="1" data-field="calories"><strong>580 kcal</strong><span><span data-dish-name>Paneer Tikka Thali</span>, per serving*</span></div>
+        <div class="stage-copy copy-end">
+          <h2>Your table is waiting.</h2>
+          <p>Pick a time, pick a corner, and we’ll have it ready.</p>
+          <a class="button button-saffron" href="#experience">Reserve a table</a>
+        </div>
+        <div class="stage-hint">Scroll to take the plate apart</div>
+        <div class="stage-fallback"><span>🍛</span><p>Your browser can’t show the 3D plate, but the full menu is just below.</p></div>
       </div>
-      <div class="hero-bottom"><span>01 — THOUGHTFUL FOOD</span><span>SCROLL TO FEEL AT HOME ↓</span><span>*Nutrition is estimated per serving</span></div>
     </section>
 
     <section class="intro-strip" id="story">
@@ -163,3 +169,4 @@
   <div class="toast-region" id="toast-region" aria-live="polite"></div>
   <aside class="cart-drawer" id="cart-drawer" aria-label="Your bag" aria-hidden="true"><div class="drawer-header"><div><span class="section-kicker">GOOD THINGS AHEAD</span><h3>Your bag <span id="drawer-count">0</span></h3></div><button class="modal-close" id="cart-close" aria-label="Close bag">×</button></div><div id="cart-lines" class="cart-lines"></div><div id="cart-checkout" class="cart-checkout"></div></aside>
 </body>
+</html>
